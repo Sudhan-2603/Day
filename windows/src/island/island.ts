@@ -25,7 +25,7 @@ import { USC, UploadSeq, uploadProgressCurve } from "../upload/sequence";
 import { dominantPct, planColor } from "../core/plan";
 import { language, t, tl } from "../i18n/i18n";
 import { claudeCompactPillVisible, closePlanCard, openPlanColor, planCardOpen } from "../views/usage";
-import { buildHeader, buildViews, type ViewActions, type ViewHost } from "../views/views";
+import { buildHeader, createViewBuilders, type ViewActions, type ViewHost } from "../views/views";
 import { h } from "../views/dom";
 import { buildSessionDropList, type SessionDropList } from "../views/session-drop";
 import { DROP_TEXT_RIGHT_WITH_LIST, dropTargetAt, dropTargets } from "../core/launch";
@@ -43,6 +43,8 @@ import { SystemAccess } from "./system-access";
 
 const BOT_OVERHANG = 40;
 const UPDATE_BLUE_RGB = hexToRGB(UPDATE_BLUE);
+/** Lightweight or stateful views kept mounted while the island is folded; all others are disposed on collapse. */
+const KEEP_VIEWS = new Set<IslandViewName>(["overview", "empty", "prompt", "approval", "question", "error", "finished", "uploading"]);
 const CLAUDE_DESKTOP_ID = "agent_claude-desktop";
 /** Extra canvas on each side of Day, for the witch hat's brim and the Santa hat's tip. */
 const BOT_SIDE = 24;
@@ -101,7 +103,8 @@ export class Island {
   private wakeStrip!: HTMLElement;
 
   private header!: ViewHost;
-  private views!: Map<IslandViewName, ViewHost>;
+  private viewBuilders!: Partial<Record<IslandViewName, () => ViewHost>>;
+  private views = new Map<IslandViewName, ViewHost>();
   private uploadCanvas!: UploadCanvas;
   /** The sessions listed on the drop card while a file is over it. */
   private sessionDrop!: SessionDropList;
@@ -381,7 +384,7 @@ export class Island {
       this.alert("overview");
     });
     this.clipboardOverlay = buildClipboardActionOverlay((text) => {
-      State.promptContext = { kind: "file", name: "Clipboard", path: text };
+      State.promptContext = null;
       this.setView("prompt");
       // Typing & entering the copied text into chat automatically
       window.setTimeout(() => {
@@ -391,6 +394,7 @@ export class Island {
       }, 100);
     });
 
+    SystemAccess.start();
     SystemAccess.onDeviceChange((alert) => {
       this.animateGeometry(false);
       if (alert && State.mode === "hidden") {
@@ -414,9 +418,8 @@ export class Island {
     });
 
     this.header = buildHeader(actions);
-    this.views = buildViews(actions, () => this.animateGeometry(false));
+    this.viewBuilders = createViewBuilders(actions, () => this.animateGeometry(false));
     this.viewsEl = h("div", { id: "views" });
-    for (const v of this.views.values()) this.viewsEl.append(v.el);
     this.contentEl = h("div", { id: "content" }, this.header.el, this.viewsEl);
 
     // The drop sequence draws the card, the bar and its own Day. It sits under
@@ -1225,6 +1228,7 @@ export class Island {
     window.addEventListener("mouseup", (e) => {
       if (moveDragging) {
         moveDragging = false;
+        this.moveMode = false;
         this.islandEl.style.cursor = "";
         const rect = this.islandEl.getBoundingClientRect();
         State.saveCustomIslandPos({ x: Math.round(rect.left), y: Math.round(rect.top) });
@@ -1641,10 +1645,31 @@ export class Island {
     if (State.wardrobePreview && !(expanded && State.view === "wardrobe")) State.wardrobePreview = null;
 
     this.header.sync();
-    for (const [name, view] of this.views) {
-      const on = name === State.view;
-      view.el.classList.toggle("on", on);
-      if (on) view.sync();
+    if (live) {
+      let active = this.views.get(State.view);
+      if (!active) {
+        const build = this.viewBuilders[State.view];
+        if (build) {
+          active = build();
+          this.views.set(State.view, active);
+          this.viewsEl.append(active.el);
+        }
+      }
+      for (const [name, view] of this.views) {
+        const on = name === State.view;
+        view.el.classList.toggle("on", on);
+        if (on) view.sync();
+      }
+    } else if (!expanded && this.views.size > 0) {
+      // Keep stateful/frequent views; dispose and unmount heavy transient panels while folded.
+      for (const [name, view] of this.views) {
+        view.el.classList.remove("on");
+        if (!KEEP_VIEWS.has(name)) {
+          view.dispose?.();
+          view.el.remove();
+          this.views.delete(name);
+        }
+      }
     }
 
     // The chat and the launch card are the views with a text field, so they

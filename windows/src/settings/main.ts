@@ -1151,7 +1151,7 @@ function generalSection(): HTMLElement {
 }
 
 function localhostRow(): HTMLElement {
-  const isRunningLocalhost = typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+  const isRunningLocalhost = typeof window !== "undefined" && (window.location?.hostname === "localhost" || window.location?.hostname === "127.0.0.1");
   const localhostUrl = "http://localhost:1420/settings.html";
 
   const openBtn = h("button", {
@@ -1536,66 +1536,81 @@ async function main() {
 /** The Notch page being shown. */
 let notchPage: PageId = "general";
 
-/** Reads what the sections of the Notch page show and draws them. */
+const INTEGRATION_KEYS = [
+  "stripe-api-key", "github-token", "gitlab-url", "gitlab-token", "gitea-url", "gitea-token", "vercel-token",
+  "n8n-url", "n8n-api-key", "resend-api-key", "notion-api-key", "calcom-api-key",
+] as const;
+
+async function fetchSecretsMap(keys: readonly string[]): Promise<Record<string, boolean>> {
+  const entries = await Promise.all(
+    keys.map(async (k) => [k, (await Bridge.secretPresent(k)) ?? false] as const),
+  );
+  return Object.fromEntries(entries);
+}
+
+/** Reads ONLY what the active Notch page needs and draws it. */
 async function render() {
-  const status = (await Bridge.hooksStatus()) ?? {
-    installed: false, planRelayInstalled: false, settingsPath: "", hookPath: "", hookReady: false,
-  };
-
-  const hasKey = (await Bridge.secretPresent("anthropic-api-key")) ?? false;
-  const claudeRelay = !hasKey && ((await Bridge.claudeReady()) ?? false);
-  const shortcutReport = await Bridge.shortcutsStatus();
-
-  const keys = [
-    "stripe-api-key", "github-token", "gitlab-url", "gitlab-token", "gitea-url", "gitea-token", "vercel-token",
-    "n8n-url", "n8n-api-key", "resend-api-key", "notion-api-key", "calcom-api-key",
-  ];
-  const present: Record<string, boolean> = {};
-  for (const k of keys) present[k] = (await Bridge.secretPresent(k)) ?? false;
-
-  // A main pill this build can run, and no pill declared twice.
-  settings = { ...settings, ...sanitizeDeclared(settings) };
-  const connected: Record<string, boolean> = { ...((await Bridge.agentHooksStatus()) ?? {}) };
-  for (const def of availablePills()) {
-    if (def.connect.kind === "key") {
-      connected[def.id] = present[def.connect.key] ?? (await Bridge.keyReady(def.connect.key)) ?? false;
-    }
-  }
-  /** A chat provider's key was saved or removed: its pill's row says so at once. */
-  const keyChanged = (key: string, on: boolean) => {
-    for (const def of availablePills()) {
-      if (def.connect.kind === "key" && def.connect.key === key) connected[def.id] = on;
-    }
-    for (const redraw of declaredViews) redraw();
-  };
-  const chatKeys: Record<string, boolean> = {};
-  for (const def of CLOUD) {
-    const key = providerDef(def.id).key!;
-    chatKeys[key] = (await Bridge.secretPresent(key)) ?? false;
-  }
-  const customKey = (await Bridge.secretPresent(CUSTOM_SERVER_KEY)) ?? false;
-
+  const page = notchPage;
   declaredViews.length = 0;
   localRedraw = null;
   shortcutsListener = null;
   generalSync = null;
-  clear(root);
-  const sections: Partial<Record<PageId, () => HTMLElement[]>> = {
-    general: () => [generalSection()],
-    pills: () => [activePillsSection(connected)],
-    agents: () => [claudeSection(status), planSection(status)],
-    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)],
-    integrations: () => [integrationsSection(present), ...whatsappSections()],
-    phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],
-    shortcuts: () => [shortcutsSection(shortcutReport)],
-  };
-  root.append(...(sections[notchPage]?.() ?? []));
-  if (notchPage === "general") {
-    root.append(h("div", {
-      class: "hint",
-      text: t("No telemetry. Network requests only go to the services you configure yourself."),
-    }));
+
+  let nodes: HTMLElement[] = [];
+
+  if (page === "general") {
+    nodes = [
+      generalSection(),
+      h("div", {
+        class: "hint",
+        text: t("No telemetry. Network requests only go to the services you configure yourself."),
+      }),
+    ];
+  } else if (page === "pills") {
+    settings = { ...settings, ...sanitizeDeclared(settings) };
+    const keyPills = availablePills().filter((def) => def.connect.kind === "key");
+    const uniqueKeys = [...new Set(keyPills.map((d) => (d.connect as { kind: "key"; key: string }).key))];
+    const [agentStatuses, keyMap] = await Promise.all([
+      Bridge.agentHooksStatus(),
+      Promise.all(uniqueKeys.map(async (k) => [k, (await Bridge.keyReady(k)) ?? false] as const))
+        .then(Object.fromEntries),
+    ]);
+    const connected: Record<string, boolean> = { ...(agentStatuses ?? {}) };
+    for (const def of keyPills) {
+      if (def.connect.kind === "key") connected[def.id] = keyMap[def.connect.key] ?? false;
+    }
+    nodes = [activePillsSection(connected)];
+  } else if (page === "agents") {
+    const status = (await Bridge.hooksStatus()) ?? {
+      installed: false, planRelayInstalled: false, settingsPath: "", hookPath: "", hookReady: false,
+    };
+    nodes = [claudeSection(status), planSection(status)];
+  } else if (page === "chat") {
+    const cloudKeys = CLOUD.map((def) => providerDef(def.id).key!).filter(Boolean);
+    const [hasKey, chatKeys, customKey] = await Promise.all([
+      Bridge.secretPresent("anthropic-api-key").then((v) => v ?? false),
+      fetchSecretsMap(cloudKeys),
+      Bridge.secretPresent(CUSTOM_SERVER_KEY).then((v) => v ?? false),
+    ]);
+    const claudeRelay = !hasKey && ((await Bridge.claudeReady()) ?? false);
+    const keyChanged = () => {
+      for (const redraw of declaredViews) redraw();
+    };
+    nodes = [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)];
+  } else if (page === "integrations") {
+    const present = await fetchSecretsMap(INTEGRATION_KEYS);
+    nodes = [integrationsSection(present), ...whatsappSections()];
+  } else if (page === "phone") {
+    nodes = [phoneSection(settings.phoneLink ?? false, toggle, settings)];
+  } else if (page === "shortcuts") {
+    const shortcutReport = await Bridge.shortcutsStatus();
+    nodes = [shortcutsSection(shortcutReport)];
   }
+
+  // Avoid overwriting if the user switched tabs while async IPC was in flight.
+  if (notchPage !== page) return;
+  clear(root);
+  root.append(...nodes);
 }
 
 void main();

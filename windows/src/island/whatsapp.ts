@@ -75,6 +75,7 @@ export function handlePillEvent(island: WhatsAppHost, e: WaPillEvent, now = perf
         if (x.pillBadge === "finished") x.pillBadge = null;
         State.notify();
       }, RESET_AFTER_MS);
+      (resetTimer as unknown as { unref?: () => void })?.unref?.();
       break;
     }
     case "read":

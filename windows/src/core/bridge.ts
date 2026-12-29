@@ -234,7 +234,7 @@ export const Bridge = {
   saveSettings: (settings: Settings) => call<void>("save_settings", { settings }),
 
   /** Read operating system clipboard directly without browser permission popup. */
-  readClipboardText: () => call<string>("read_clipboard_text"),
+  readClipboardText: () => call<string | null>("read_clipboard_text"),
 
   /** Get real operating system status (network, battery, device). */
   getSystemInfo: () => call<RealSystemInfo>("get_system_info"),

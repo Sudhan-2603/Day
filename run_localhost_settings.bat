@@ -7,5 +7,8 @@ echo ===================================================
 echo.
 echo Starting local web server...
 cd /d "%~dp0windows"
-start http://localhost:1420/settings.html
-npm run dev
+if not exist "node_modules" (
+    echo Installing frontend dependencies...
+    call npm ci || call npm install
+)
+npm run dev:web

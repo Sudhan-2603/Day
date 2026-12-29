@@ -32,34 +32,159 @@ function saveLocalNotes(notes: string[]): void {
   } catch {}
 }
 
-/** Safely evaluate basic math expressions (+, -, *, /, %, ^, sqrt, etc.) without eval() */
+/** Safely evaluate basic math expressions (+, -, *, /, %, ^, sqrt, abs, pow) without eval() or new Function(). */
 function safeEvalMath(expr: string): number | null {
-  try {
-    // Clean string, support common words like "plus", "minus", "times", "divided by"
-    let sanitized = expr
-      .toLowerCase()
-      .replace(/plus/g, "+")
-      .replace(/minus/g, "-")
-      .replace(/times|\bx\b/g, "*")
-      .replace(/divided\s*by/g, "/")
-      .replace(/\^/g, "**")
-      .replace(/sqrt\(([^)]+)\)/g, "Math.sqrt($1)")
-      .replace(/abs\(([^)]+)\)/g, "Math.abs($1)")
-      .replace(/pow\(([^,]+),([^)]+)\)/g, "Math.pow($1,$2)")
-      .replace(/(\d+)%/g, "($1/100)");
+  const normalized = expr
+    .toLowerCase()
+    .replace(/\bplus\b/g, "+")
+    .replace(/\bminus\b/g, "-")
+    .replace(/\btimes\b|\bx\b/g, "*")
+    .replace(/\bdivided\s*by\b/g, "/")
+    .replace(/\*\*/g, "^");
 
-    // Only allow digits, Math functions, arithmetic operators, parentheses, commas, whitespace, and decimals
-    if (!/^[\d\s+\-*/().,%Math.sqrtabspow]+$/.test(sanitized)) {
-      return null;
+  type Token =
+    | { kind: "num"; value: number }
+    | { kind: "ident"; value: string }
+    | { kind: "op"; value: string };
+
+  const tokens: Token[] = [];
+  let i = 0;
+  while (i < normalized.length) {
+    const ch = normalized[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
     }
-
-    // Evaluate in a restricted Function scope
-    const fn = new Function(`"use strict"; return (${sanitized});`);
-    const val = fn();
-    return typeof val === "number" && !isNaN(val) && isFinite(val) ? val : null;
-  } catch {
+    if (/[\d.]/.test(ch)) {
+      let end = i;
+      let dots = 0;
+      while (end < normalized.length && /[\d.]/.test(normalized[end])) {
+        if (normalized[end] === ".") dots++;
+        end++;
+      }
+      if (dots > 1) return null;
+      const value = Number(normalized.slice(i, end));
+      if (!Number.isFinite(value)) return null;
+      tokens.push({ kind: "num", value });
+      i = end;
+      continue;
+    }
+    if (/[a-z]/.test(ch)) {
+      let end = i;
+      while (end < normalized.length && /[a-z]/.test(normalized[end])) end++;
+      tokens.push({ kind: "ident", value: normalized.slice(i, end) });
+      i = end;
+      continue;
+    }
+    if ("+-*/%^(),".includes(ch)) {
+      tokens.push({ kind: "op", value: ch });
+      i++;
+      continue;
+    }
     return null;
   }
+
+  let pos = 0;
+  const peek = () => tokens[pos];
+  const consume = () => tokens[pos++];
+
+  function parseExpr(): number | null {
+    let left = parseTerm();
+    if (left === null) return null;
+    while (peek()?.kind === "op" && (peek()!.value === "+" || peek()!.value === "-")) {
+      const op = consume()!.value;
+      const right = parseTerm();
+      if (right === null) return null;
+      left = op === "+" ? left + right : left - right;
+    }
+    return left;
+  }
+
+  function parseTerm(): number | null {
+    let left = parsePower();
+    if (left === null) return null;
+    while (peek()?.kind === "op" && (peek()!.value === "*" || peek()!.value === "/" || peek()!.value === "%")) {
+      const op = consume()!.value;
+      // Support postfix percentage when '%' is not followed by an operand (e.g. "15%").
+      if (op === "%" && (!peek() || (peek()!.kind === "op" && ")+-*/,".includes(String(peek()!.value))))) {
+        left = left / 100;
+        continue;
+      }
+      const right = parsePower();
+      if (right === null) return null;
+      if (op === "*") left = left * right;
+      else if (op === "/") left = right === 0 ? NaN : left / right;
+      else left = right === 0 ? NaN : left % right;
+    }
+    return left;
+  }
+
+  function parsePower(): number | null {
+    const base = parseUnary();
+    if (base === null) return null;
+    if (peek()?.kind === "op" && peek()!.value === "^") {
+      consume();
+      const exp = parsePower();
+      if (exp === null) return null;
+      return Math.pow(base, exp);
+    }
+    return base;
+  }
+
+  function parseUnary(): number | null {
+    if (peek()?.kind === "op" && (peek()!.value === "+" || peek()!.value === "-")) {
+      const op = consume()!.value;
+      const val = parseUnary();
+      if (val === null) return null;
+      return op === "-" ? -val : val;
+    }
+    return parsePrimary();
+  }
+
+  function parsePrimary(): number | null {
+    const tok = peek();
+    if (!tok) return null;
+    if (tok.kind === "num") {
+      consume();
+      return tok.value;
+    }
+    if (tok.kind === "op" && tok.value === "(") {
+      consume();
+      const inner = parseExpr();
+      if (inner === null || peek()?.kind !== "op" || peek()!.value !== ")") return null;
+      consume();
+      return inner;
+    }
+    if (tok.kind === "ident") {
+      const name = consume()!.value as string;
+      if (peek()?.kind !== "op" || peek()!.value !== "(") return null;
+      consume();
+      const args: number[] = [];
+      if (!(peek()?.kind === "op" && peek()!.value === ")")) {
+        while (true) {
+          const arg = parseExpr();
+          if (arg === null) return null;
+          args.push(arg);
+          if (peek()?.kind === "op" && peek()!.value === ",") {
+            consume();
+            continue;
+          }
+          break;
+        }
+      }
+      if (peek()?.kind !== "op" || peek()!.value !== ")") return null;
+      consume();
+      if (name === "sqrt" && args.length === 1) return Math.sqrt(args[0]);
+      if (name === "abs" && args.length === 1) return Math.abs(args[0]);
+      if (name === "pow" && args.length === 2) return Math.pow(args[0], args[1]);
+      return null;
+    }
+    return null;
+  }
+
+  const result = parseExpr();
+  if (result === null || pos !== tokens.length || !Number.isFinite(result)) return null;
+  return result;
 }
 
 export function handleOfflineQuery(rawQuery: string): OfflineResult {
@@ -128,7 +253,7 @@ export function handleOfflineQuery(rawQuery: string): OfflineResult {
         + `• **Audio Tracker**: ${track.playing ? `▶ Playing "${track.title}"` : `⏸ Paused (${track.title})`}\n`
         + `• **Saved Local Notes**: ${notesCount} note(s)\n`
         + `• **Recent Clipboard**: ${SystemAccess.activeClipboard ? `"${SystemAccess.activeClipboard.text.slice(0, 40)}..."` : "Empty"}\n`
-        + `• **Platform**: Windows Native (MSVC Release)`,
+        + `• **Platform**: ${typeof navigator !== "undefined" && navigator.platform ? navigator.platform : "Desktop"}`,
     };
   }
 
@@ -248,10 +373,10 @@ export function handleOfflineQuery(rawQuery: string): OfflineResult {
   }
 
   // ── 8. Math / Calculator ──────────────────────────────────────────────────
-  const mathPrefixMatch = query.match(/^(?:calculate|calc|what is|compute)?\s*([0-9\s+\-*/().,%^x]+|sqrt\([^)]+\)|pow\([^)]+\))$/i);
+  const mathPrefixMatch = query.match(/^(?:calculate|calc|what is|compute)?\s*([0-9\s+\-*/().,%^x]+|(?:sqrt|abs|pow)\([^)]+\))$/i);
   if (mathPrefixMatch && mathPrefixMatch[1]) {
     const exprCandidate = mathPrefixMatch[1].trim();
-    if (/[0-9]/.test(exprCandidate) && /[+\-*/%^x]|sqrt|pow/.test(exprCandidate)) {
+    if (/[0-9]/.test(exprCandidate) && /[+\-*/%^x]|sqrt|abs|pow/.test(exprCandidate)) {
       const res = safeEvalMath(exprCandidate);
       if (res !== null) {
         return {

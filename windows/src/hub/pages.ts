@@ -1,27 +1,19 @@
-// The Flow pages of the Day window, by id (shell.ts draws the Notch ones
-// from the island's settings).
+// The Flow pages of the Day window, loaded lazily on demand so opening Settings
+// never parses or retains every page module in memory at once.
 
 import type { FlowPageRenderer, PageId } from "./shell";
-import { dictationPage } from "./pages/dictation";
-import { notesPage } from "./pages/notes";
-import { insightsPage } from "./pages/insights";
-import { dictionaryPage, snippetsPage } from "./pages/words";
-import { stylesPage } from "./pages/styles";
-import { flowSettingsPage } from "./pages/flowsettings";
-import { voicePage } from "./pages/voice";
-import { mailBannedPage, mailOverviewPage, mailRulesPage, mailVIPPage } from "./pages/mail";
 
 export const FLOW_PAGE_RENDERERS: Partial<Record<PageId, FlowPageRenderer>> = {
-  dictation: dictationPage,
-  notes: notesPage,
-  insights: insightsPage,
-  dictionary: dictionaryPage,
-  snippets: snippetsPage,
-  styles: stylesPage,
-  flowsettings: flowSettingsPage,
-  voice: voicePage,
-  mailOverview: mailOverviewPage,
-  mailRules: mailRulesPage,
-  mailBanned: mailBannedPage,
-  mailVIP: mailVIPPage,
+  dictation: async (el, ctx) => (await import("./pages/dictation")).dictationPage(el, ctx),
+  notes: async (el, ctx) => (await import("./pages/notes")).notesPage(el, ctx),
+  insights: async (el, ctx) => (await import("./pages/insights")).insightsPage(el, ctx),
+  dictionary: async (el, ctx) => (await import("./pages/words")).dictionaryPage(el, ctx),
+  snippets: async (el, ctx) => (await import("./pages/words")).snippetsPage(el, ctx),
+  styles: async (el, ctx) => (await import("./pages/styles")).stylesPage(el, ctx),
+  flowsettings: async (el, ctx) => (await import("./pages/flowsettings")).flowSettingsPage(el, ctx),
+  voice: async (el, ctx) => (await import("./pages/voice")).voicePage(el, ctx),
+  mailOverview: async (el, ctx) => (await import("./pages/mail")).mailOverviewPage(el, ctx),
+  mailRules: async (el, ctx) => (await import("./pages/mail")).mailRulesPage(el, ctx),
+  mailBanned: async (el, ctx) => (await import("./pages/mail")).mailBannedPage(el, ctx),
+  mailVIP: async (el, ctx) => (await import("./pages/mail")).mailVIPPage(el, ctx),
 };
