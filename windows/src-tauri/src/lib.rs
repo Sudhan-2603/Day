@@ -1090,130 +1090,6 @@ fn open_settings_window(app: AppHandle, page: Option<String>) {
     show_hub(&app, Some(page.as_deref().unwrap_or("general")));
 }
 
-fn resolve_static_path(root: &std::path::Path, request_path: &str) -> Option<std::path::PathBuf> {
-    let raw = request_path.split('?').next().unwrap_or(request_path);
-    let trimmed = raw.trim_start_matches('/');
-    if trimmed.contains('\0') || trimmed.contains('\\') || trimmed.contains(':') || trimmed.contains('%') {
-        return None;
-    }
-    let rel = if trimmed.is_empty() || trimmed == "settings" || trimmed == "settings.html" {
-        "settings.html"
-    } else {
-        trimmed
-    };
-    let rel_path = std::path::Path::new(rel);
-    if rel_path.is_absolute()
-        || rel_path
-            .components()
-            .any(|c| !matches!(c, std::path::Component::Normal(_)))
-    {
-        return None;
-    }
-    let canonical_root = root.canonicalize().ok()?;
-    let target = canonical_root.join(rel_path).canonicalize().ok()?;
-    if target.starts_with(&canonical_root) && target.is_file() {
-        Some(target)
-    } else {
-        None
-    }
-}
-
-fn start_localhost_server() {
-    std::thread::spawn(|| {
-        let listener = match std::net::TcpListener::bind("127.0.0.1:1420") {
-            Ok(l) => l,
-            Err(_) => return, // Port already in use, e.g. Vite dev server is running
-        };
-        for stream in listener.incoming() {
-            if let Ok(mut stream) = stream {
-                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
-                let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(5)));
-                std::thread::spawn(move || {
-                    let mut buffer = [0u8; 4096];
-                    use std::io::{Read, Write};
-                    if let Ok(n) = stream.read(&mut buffer) {
-                        if n == 0 {
-                            return;
-                        }
-                        let req = String::from_utf8_lossy(&buffer[..n]);
-                        let first_line = req.lines().next().unwrap_or("");
-                        let mut parts = first_line.split_whitespace();
-                        let method = parts.next().unwrap_or("");
-                        if method != "GET" && method != "HEAD" {
-                            let body = b"Method Not Allowed";
-                            let response = format!(
-                                "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                                body.len()
-                            );
-                            let _ = stream.write_all(response.as_bytes());
-                            let _ = stream.write_all(body);
-                            return;
-                        }
-                        let path = parts.next().unwrap_or("/");
-
-                        let candidate_dirs = [
-                            std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("dist"))),
-                            std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("../windows/dist"))),
-                            std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("windows/dist"))),
-                            std::env::current_dir().ok().map(|d| d.join("windows/dist")),
-                            std::env::current_dir().ok().map(|d| d.join("dist")),
-                        ];
-
-                        let mut file_bytes = None;
-                        let mut resolved_path = None;
-                        for cand in candidate_dirs.into_iter().flatten() {
-                            if let Some(target) = resolve_static_path(&cand, path) {
-                                if let Ok(data) = std::fs::read(&target) {
-                                    file_bytes = Some(data);
-                                    resolved_path = Some(target);
-                                    break;
-                                }
-                            }
-                        }
-
-                        if let (Some(bytes), Some(p)) = (file_bytes, resolved_path) {
-                            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-                            let mime = match ext {
-                                "html" => "text/html; charset=utf-8",
-                                "js" | "mjs" => "application/javascript; charset=utf-8",
-                                "css" => "text/css; charset=utf-8",
-                                "svg" => "image/svg+xml",
-                                "png" => "image/png",
-                                "ico" => "image/x-icon",
-                                "webp" => "image/webp",
-                                "woff2" => "font/woff2",
-                                "wav" => "audio/wav",
-                                "json" => "application/json; charset=utf-8",
-                                "txt" => "text/plain; charset=utf-8",
-                                _ => "application/octet-stream",
-                            };
-                            let response = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
-                                mime,
-                                bytes.len()
-                            );
-                            let _ = stream.write_all(response.as_bytes());
-                            if method == "GET" {
-                                let _ = stream.write_all(&bytes);
-                            }
-                        } else {
-                            let body = b"<h1>404 Not Found</h1>";
-                            let response = format!(
-                                "HTTP/1.1 404 Not Found\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                                body.len()
-                            );
-                            let _ = stream.write_all(response.as_bytes());
-                            if method == "GET" {
-                                let _ = stream.write_all(body);
-                            }
-                        }
-                    }
-                });
-            }
-        }
-    });
-}
-
 pub fn run() {
     startup_trace("run entry");
     platform::prepare_environment();
@@ -1452,7 +1328,6 @@ pub fn run() {
             // Before the island: see create_settings_window.
             startup_trace("settings begin");
             create_settings_window(&handle);
-            start_localhost_server();
             startup_trace("settings done");
             // Same rule for Day's desktop window and the dictation pill.
             startup_trace("desktop begin");
