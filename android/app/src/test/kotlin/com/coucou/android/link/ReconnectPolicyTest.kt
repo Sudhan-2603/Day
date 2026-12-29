@@ -1,6 +1,6 @@
-package com.Day.android.link
+package com.coucou.android.link
 
-import com.Day.android.link.ReconnectPolicy.Action
+import com.coucou.android.link.ReconnectPolicy.Action
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

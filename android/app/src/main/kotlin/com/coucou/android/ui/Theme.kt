@@ -1,4 +1,4 @@
-package com.Day.android.ui
+package com.coucou.android.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -18,15 +18,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.Day.android.core.Palette
-import com.Day.android.core.StatusPalette
-import com.Day.android.core.ThemeChoice
-import com.Day.android.core.ThemePolicy
-import com.Day.android.core.Tokens
+import com.coucou.android.core.Palette
+import com.coucou.android.core.StatusPalette
+import com.coucou.android.core.ThemeChoice
+import com.coucou.android.core.ThemePolicy
+import com.coucou.android.core.Tokens
 
 /**
- * The look of the Day website (docs/site.css): a near-black page (or a pale one in the light theme), slightly lighter cards with a
- * thin border, soft blue accent, rounded corners and pill-shaped buttons. Day itself is untouched.
+ * The look of the Coucou website (docs/site.css): a near-black page (or a pale one in the light theme), slightly lighter cards with a
+ * thin border, soft blue accent, rounded corners and pill-shaped buttons. Mochi itself is untouched.
  */
 private fun scheme(p: Palette, t: Tokens): ColorScheme {
     // Surfaces and text come from the tokens, the accent from Palette.
@@ -63,15 +63,17 @@ object StatusColors {
 
 /**
  * The theme: light, dark or the phone's own ([theme]), and optionally the phone's own colours ([dynamic], Android 12 and later).
- * Day, his colours and the state colours are the same in both.
+ * Mochi, his colours and the state colours are the same in both.
  */
 @Composable
-fun DayTheme(theme: ThemeChoice = ThemeChoice.SYSTEM, dynamic: Boolean = false, content: @Composable () -> Unit) {
-    val dark = ThemePolicy.dark(theme, isSystemInDarkTheme())
+fun CoucouTheme(theme: ThemeChoice = ThemeChoice.SYSTEM, dynamic: Boolean = false, customTheme: String = "", content: @Composable () -> Unit) {
+    val custom = ThemePolicy.custom(theme, customTheme)
+    val dark = custom?.tokens?.isDark ?: ThemePolicy.dark(theme, isSystemInDarkTheme())
     val context = LocalContext.current
-    var tokens = if (dark) Tokens.DARK else Tokens.LIGHT
-    var colours = scheme(if (dark) Palette.DARK else Palette.LIGHT, tokens)
-    if (dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ThemePolicy.dynamicAvailable(Build.VERSION.SDK_INT)) {
+    var tokens = custom?.tokens ?: if (dark) Tokens.DARK else Tokens.LIGHT
+    var colours = scheme(custom?.palette ?: if (dark) Palette.DARK else Palette.LIGHT, tokens)
+    // An imported theme sets every colour itself: the phone's own colours do not apply on top of it.
+    if (custom == null && dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && ThemePolicy.dynamicAvailable(Build.VERSION.SDK_INT)) {
         val cs = if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         tokens = fromDynamic(tokens, cs)
         colours = cs

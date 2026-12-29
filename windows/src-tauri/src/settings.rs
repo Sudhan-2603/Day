@@ -35,7 +35,7 @@ pub struct Settings {
     pub show_plan_in_notch: bool,
     /// Show the Claude plan percentage in the compact island next to the agent dots.
     pub show_plan_in_compact_island: bool,
-    /// Day's status line relay is the one in Claude Code's settings.json.
+    /// Coucou's status line relay is the one in Claude Code's settings.json.
     /// Like `hooks_installed`, the real state wins at launch over what was stored.
     pub plan_relay_installed: bool,
     /// Show the Codex plan pill (5 h / weekly limits from `codex app-server`).
@@ -60,26 +60,29 @@ pub struct Settings {
     /// Global shortcuts the user changed, by action id; the others keep their
     /// default (see shortcuts.rs).
     pub shortcuts: crate::shortcuts::Bindings,
-    /// Day's outfit, picked in the wardrobe: "auto" (dresses for the
+    /// Mochi's outfit, picked in the wardrobe: "auto" (dresses for the
     /// season), "none" or an outfit id — the Mac's raw values. The island reads
     /// anything it doesn't know as "auto", so the value is stored as it comes.
-    pub Day_outfit: String,
-    /// A colour of the user's own for a pill's Day, by pill ID ("#RRGGBB"),
+    pub mochi_outfit: String,
+    /// A colour of the user's own for a pill's Mochi, by pill ID ("#RRGGBB"),
     /// picked in Settings → Active pills. Empty means the catalog's colours.
-    /// Kept as it comes, like `Day_outfit`: src/core/pill-colors.ts reads
+    /// Kept as it comes, like `mochi_outfit`: src/core/pill-colors.ts reads
     /// whatever is not a colour as "no choice".
     pub pill_colors: BTreeMap<String, String>,
     /// Interface language: "" follows the system, else one of i18n::LANGUAGES
-    /// ("fr", "pt-BR", "zh-Hans"…). Kept as it comes, like `Day_outfit`: a
+    /// ("fr", "pt-BR", "zh-Hans"…). Kept as it comes, like `mochi_outfit`: a
     /// code this build doesn't know reads as "".
     pub language: String,
-    /// Day on the desktop: whether he lives there, and his spot. Owned by
+    /// Mochi on the desktop: whether he lives there, and his spot. Owned by
     /// the Rust side (desktop.rs) — what a webview sends back is ignored.
-    pub desktop_Day: DesktopDayPref,
+    pub desktop_mochi: DesktopMochiPref,
     /// The phone link (phone_link/) is on: a TLS server for the Android app on
     /// the local network. Off until the user turns it on in Settings → Phone;
     /// owned by the Rust side, so what a webview sends back is ignored.
     pub phone_link: bool,
+    /// Coucou wakes coucou-brain while it runs (brain.rs): the Mochis every 15 min, the memory every
+    /// hour, once brain is installed. On by default; Memory › Sources turns it off.
+    pub brain_wake: bool,
     /// The phone may chat through this computer's API keys (phone_link/chat.rs).
     /// Off until the user turns it on in Settings → Android phone; owned by the
     /// Rust side like `phone_link`, so what a webview sends back is ignored.
@@ -98,6 +101,10 @@ pub struct Settings {
     pub phone_usage: bool,
     /// Show last week's recap (counts only) on the phone (cap `recap`). Off by default; owned by Rust like the other phone switches.
     pub phone_recap: bool,
+    /// Let the phone start a Claude Code session in one of the island's projects (cap `launch`). Off by default; owned by Rust like the other phone switches.
+    pub phone_launch: bool,
+    /// Let the phone search the Memory (cap `memory`, read only). Off by default; owned by Rust like the other phone switches.
+    pub phone_memory: bool,
     /// The service pills whose cards the phone may see, by pill id (cap `services`). None by default; owned by Rust like the other phone switches.
     pub phone_services: Vec<String>,
     /// Reach the phone through the user's own relay when it is not on this network (phone_link/relay_client.rs).
@@ -108,12 +115,14 @@ pub struct Settings {
     pub phone_relay_url: String,
     /// The date and time in the middle of the compact island. Off by default.
     pub show_clock: bool,
+    /// A click on an agent's pill brings its terminal or editor forward too. Off by default.
+    pub click_opens_window: bool,
     /// What the closed island shows at the top of the screen, where the Mac
-    /// has its notch: "Day" (the Mac's island on a screen without a notch),
+    /// has its notch: "mochi" (the Mac's island on a screen without a notch),
     /// "time", "datetime", "claude" (the plan's usage), "music" (what plays),
     /// "empty" (the black shape alone) or "hidden" (nothing; the top edge of
-    /// the screen wakes it). Kept as it comes, like `Day_outfit`: the island
-    /// reads what it doesn't know as "Day".
+    /// the screen wakes it). Kept as it comes, like `mochi_outfit`: the island
+    /// reads what it doesn't know as "mochi".
     pub closed_island: String,
     /// Settings → Agents → Antigravity → Approve commands from the notch: a shell command
     /// none of Antigravity's rules covers waits for Allow / Deny on the island
@@ -124,7 +133,7 @@ pub struct Settings {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct DesktopDayPref {
+pub struct DesktopMochiPref {
     /// He was on the desktop when the app quit: he flies back out at launch.
     pub on_desktop: bool,
     /// Top-left corner of his window where the user last left him.
@@ -174,11 +183,12 @@ impl Default for Settings {
             lmstudio_url: String::new(),
             custom_url: String::new(),
             shortcuts: Default::default(),
-            Day_outfit: "auto".into(),
+            mochi_outfit: "auto".into(),
             pill_colors: BTreeMap::new(),
             language: String::new(),
-            desktop_Day: DesktopDayPref::default(),
+            desktop_mochi: DesktopMochiPref::default(),
             phone_link: false,
+            brain_wake: true,
             phone_chat: false,
             phone_chat_models: Vec::new(),
             phone_details: false,
@@ -186,11 +196,14 @@ impl Default for Settings {
             phone_diffs: false,
             phone_usage: false,
             phone_recap: false,
+            phone_launch: false,
+            phone_memory: false,
             phone_services: Vec::new(),
             phone_relay: false,
             phone_relay_url: String::new(),
             show_clock: false,
-            closed_island: "Day".into(),
+            click_opens_window: false,
+            closed_island: "mochi".into(),
             agy_approvals_enabled: false,
         }
     }
@@ -237,7 +250,7 @@ fn save_lock() -> MutexGuard<'static, ()> {
     SAVE_LOCK.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// One line in Day.log. Tests must never write to the real one.
+/// One line in coucou.log. Tests must never write to the real one.
 fn note(message: String) {
     #[cfg(not(test))]
     crate::log::line(message);
@@ -282,7 +295,7 @@ fn salvage(fields: Map<String, Value>) -> Settings {
 
 /// The log line for a field `salvage` had to drop. The name comes straight from
 /// the file, so it is written escaped: a line break in it must not be able to
-/// start what looks like another line of Day.log.
+/// start what looks like another line of coucou.log.
 fn unusable_field(key: &str) -> String {
     format!("settings.json: {key:?} is not usable — its default is used instead")
 }
@@ -436,7 +449,7 @@ fn save_to(path: &Path, settings: &Settings) -> std::io::Result<()> {
 
     // Write beside the target and rename over it: a crash, a full disk or a
     // power cut leaves the previous settings.json intact rather than half a file.
-    let temp = path.with_extension(format!("json.Day-{}", std::process::id()));
+    let temp = path.with_extension(format!("json.coucou-{}", std::process::id()));
     let written = std::fs::File::create(&temp)
         .and_then(|mut file| write_whole(&mut file, &json))
         .and_then(|()| std::fs::rename(&temp, path));
@@ -477,11 +490,12 @@ mod tests {
   "lmstudioUrl": "http://127.0.0.1:1234",
   "customUrl": "https://llm.example.com",
   "shortcuts": { "openChat": { "keys": "Ctrl+Shift+K", "enabled": false } },
-  "DayOutfit": "witchHat",
+  "mochiOutfit": "witchHat",
   "pillColors": { "integration_claude": "#2DD4BF" },
   "language": "pt-BR",
-  "desktopDay": { "onDesktop": true, "spot": { "x": 1500.5, "y": -300.0, "space": "screen" } },
+  "desktopMochi": { "onDesktop": true, "spot": { "x": 1500.5, "y": -300.0, "space": "screen" } },
   "phoneLink": true,
+  "brainWake": false,
   "phoneChat": true,
   "phoneChatModels": ["openai/gpt-x"],
   "phoneDetails": true,
@@ -489,10 +503,13 @@ mod tests {
   "phoneDiffs": true,
   "phoneUsage": true,
   "phoneRecap": true,
+  "phoneLaunch": true,
+  "phoneMemory": true,
   "phoneServices": ["integration_stripe"],
   "phoneRelay": true,
   "phoneRelayUrl": "wss://relay.example.workers.dev",
   "showClock": true,
+  "clickOpensWindow": true,
   "closedIsland": "music",
   "agyApprovalsEnabled": true
 }"##;
@@ -523,7 +540,7 @@ mod tests {
     /// A fresh directory of our own, and the settings.json it will hold.
     fn scratch(name: &str) -> (PathBuf, PathBuf) {
         let dir = std::env::temp_dir()
-            .join(format!("Day-settings-{name}-{}", std::process::id()));
+            .join(format!("coucou-settings-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("settings.json");
@@ -585,19 +602,19 @@ mod tests {
     }
 
     #[test]
-    fn a_file_from_before_the_wardrobe_dresses_Day_for_the_seasons() {
-        let loaded = parse(&custom_with("DayOutfit", None)).unwrap();
-        assert_eq!(loaded.Day_outfit, "auto");
+    fn a_file_from_before_the_wardrobe_dresses_mochi_for_the_seasons() {
+        let loaded = parse(&custom_with("mochiOutfit", None)).unwrap();
+        assert_eq!(loaded.mochi_outfit, "auto");
         assert_eq!(loaded.model, "some-model");
         assert!(!loaded.sound_enabled);
     }
 
     #[test]
-    fn a_file_from_before_the_desktop_Day_keeps_him_in_the_island() {
-        let loaded = parse(&custom_with("desktopDay", None)).unwrap();
-        assert_eq!(loaded.desktop_Day, DesktopDayPref::default());
-        assert!(!loaded.desktop_Day.on_desktop);
-        assert_eq!(loaded.Day_outfit, "witchHat");
+    fn a_file_from_before_the_desktop_mochi_keeps_him_in_the_island() {
+        let loaded = parse(&custom_with("desktopMochi", None)).unwrap();
+        assert_eq!(loaded.desktop_mochi, DesktopMochiPref::default());
+        assert!(!loaded.desktop_mochi.on_desktop);
+        assert_eq!(loaded.mochi_outfit, "witchHat");
     }
 
     #[test]
@@ -607,7 +624,7 @@ mod tests {
         assert!(!Settings::default().phone_link);
         let loaded = parse(&custom_with("phoneLink", None)).unwrap();
         assert!(!loaded.phone_link);
-        assert_eq!(loaded.Day_outfit, "witchHat");
+        assert_eq!(loaded.mochi_outfit, "witchHat");
         assert!(parse(&custom_with("phoneLink", Some(serde_json::json!(true)))).unwrap().phone_link);
 
         // A value of the wrong type does not switch it on either, and costs nothing else.
@@ -615,7 +632,7 @@ mod tests {
         std::fs::write(&file, custom_with("phoneLink", Some(serde_json::json!("yes")))).unwrap();
         let odd = load_from(&file);
         assert!(!odd.phone_link);
-        assert_eq!(odd.Day_outfit, "witchHat");
+        assert_eq!(odd.mochi_outfit, "witchHat");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -630,7 +647,7 @@ mod tests {
         assert!(parse(&custom_with("phoneChat", Some(serde_json::json!(true)))).unwrap().phone_chat);
         let odd = parse(&custom_with("phoneChat", Some(serde_json::json!("yes")))).unwrap();
         assert!(!odd.phone_chat, "a wrong type does not switch it on");
-        assert_eq!(odd.Day_outfit, "witchHat");
+        assert_eq!(odd.mochi_outfit, "witchHat");
         let models = parse(&custom_with("phoneChatModels", Some(serde_json::json!(["openai/gpt-x"])))).unwrap();
         assert_eq!(models.phone_chat_models, vec!["openai/gpt-x".to_string()]);
         let bad = parse(&custom_with("phoneChatModels", Some(serde_json::json!("openai/gpt-x")))).unwrap();
@@ -673,6 +690,26 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_before_sessions_from_the_phone_keeps_it_off() {
+        // Starting a session from the phone is never on by default; an older file is not consent.
+        assert!(!Settings::default().phone_launch);
+        assert!(!parse(&custom_with("phoneLaunch", None)).unwrap().phone_launch);
+        assert!(parse(&custom_with("phoneLaunch", Some(serde_json::json!(true)))).unwrap().phone_launch);
+        assert!(!parse(&custom_with("phoneLaunch", Some(serde_json::json!("yes")))).unwrap().phone_launch, "a wrong type does not switch it on");
+    }
+
+    #[test]
+    fn a_file_from_before_memory_keeps_the_phone_search_off() {
+        // Reading the user's Claude Code sessions, and letting a phone search them, are never on by default.
+        assert!(!Settings::default().phone_memory);
+        for (key, get) in [("phoneMemory", (|s: &Settings| s.phone_memory) as fn(&Settings) -> bool)] {
+            assert!(!get(&parse(&custom_with(key, None)).unwrap()), "{key} missing");
+            assert!(get(&parse(&custom_with(key, Some(serde_json::json!(true)))).unwrap()), "{key} true");
+            assert!(!get(&parse(&custom_with(key, Some(serde_json::json!("yes")))).unwrap()), "{key}: a wrong type does not switch it on");
+        }
+    }
+
+    #[test]
     fn a_file_from_before_the_relay_keeps_it_off_and_empty() {
         assert!(!Settings::default().phone_relay);
         assert!(Settings::default().phone_relay_url.is_empty());
@@ -700,30 +737,30 @@ mod tests {
         assert!(parse(&custom_with("phoneDetails", Some(serde_json::json!(true)))).unwrap().phone_details);
         let odd = parse(&custom_with("phoneDetails", Some(serde_json::json!("yes")))).unwrap();
         assert!(!odd.phone_details, "a wrong type does not switch it on");
-        assert_eq!(odd.Day_outfit, "witchHat");
+        assert_eq!(odd.mochi_outfit, "witchHat");
     }
 
     #[test]
     fn a_half_written_desktop_spot_costs_only_the_spot() {
         let loaded = parse(&custom_with(
-            "desktopDay",
+            "desktopMochi",
             Some(json!({ "onDesktop": true, "spot": { "x": "left" } })),
         ))
         .unwrap();
         // The whole field falls back, and nothing else does.
-        assert_eq!(loaded.desktop_Day, DesktopDayPref::default());
+        assert_eq!(loaded.desktop_mochi, DesktopMochiPref::default());
         assert_eq!(loaded.model, "some-model");
 
-        let loaded = parse(&custom_with("desktopDay", Some(json!({ "onDesktop": true })))).unwrap();
-        assert!(loaded.desktop_Day.on_desktop);
-        assert_eq!(loaded.desktop_Day.spot, None);
+        let loaded = parse(&custom_with("desktopMochi", Some(json!({ "onDesktop": true })))).unwrap();
+        assert!(loaded.desktop_mochi.on_desktop);
+        assert_eq!(loaded.desktop_mochi.spot, None);
     }
 
     #[test]
     fn a_file_from_before_the_colours_paints_every_pill_as_the_catalog_says() {
         let loaded = parse(&custom_with("pillColors", None)).unwrap();
         assert!(loaded.pill_colors.is_empty());
-        assert_eq!(loaded.Day_outfit, "witchHat");
+        assert_eq!(loaded.mochi_outfit, "witchHat");
     }
 
     #[test]
@@ -741,8 +778,8 @@ mod tests {
     fn an_outfit_this_build_does_not_know_is_kept_as_written() {
         // A newer build may add outfits: the island shows "auto" for it, but
         // the choice must survive a save made by this one.
-        let loaded = parse(&custom_with("DayOutfit", Some(json!("topHat")))).unwrap();
-        assert_eq!(loaded.Day_outfit, "topHat");
+        let loaded = parse(&custom_with("mochiOutfit", Some(json!("topHat")))).unwrap();
+        assert_eq!(loaded.mochi_outfit, "topHat");
         // The language too: "" (follow the system) when absent, as it comes otherwise.
         assert_eq!(parse(&custom_with("language", None)).unwrap().language, "");
         assert_eq!(parse(&custom_with("language", Some(json!("xx")))).unwrap().language, "xx");
@@ -1000,11 +1037,12 @@ mod tests {
                 "lmstudioUrl",
                 "customUrl",
                 "shortcuts",
-                "DayOutfit",
+                "mochiOutfit",
                 "pillColors",
                 "language",
-                "desktopDay",
+                "desktopMochi",
                 "phoneLink",
+                "brainWake",
                 "phoneChat",
                 "phoneChatModels",
                 "phoneDetails",
@@ -1012,10 +1050,13 @@ mod tests {
                 "phoneDiffs",
                 "phoneUsage",
                 "phoneRecap",
+                "phoneLaunch",
+                "phoneMemory",
                 "phoneServices",
                 "phoneRelay",
                 "phoneRelayUrl",
                 "showClock",
+                "clickOpensWindow",
                 "closedIsland",
                 "agyApprovalsEnabled",
             ]
@@ -1047,7 +1088,7 @@ mod tests {
         // directory squatting on that name, the write cannot even start.
         let (dir, file) = scratch("blocked");
         std::fs::write(&file, CUSTOM).unwrap();
-        let temp = dir.join(format!("settings.json.Day-{}", std::process::id()));
+        let temp = dir.join(format!("settings.json.coucou-{}", std::process::id()));
         std::fs::create_dir(&temp).unwrap();
 
         assert!(save_to(&file, &Settings::default()).is_err());

@@ -1,4 +1,4 @@
-package com.Day.android.link
+package com.coucou.android.link
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -58,6 +58,6 @@ class ProtocolAnswersTest {
 
     @Test fun anOldComputerThatSendsNoQuestionChangesNothing() {
         // unknown to an old phone, ignored by a new one when it was not offered (see LinkAnswersTest)
-        assertEquals(setOf("chat", "details", "answers", "prefs", "diffs", "usage", "recap", "services", "relay"), Protocol.CAPABILITIES.toSet())
+        assertEquals(setOf("chat", "details", "answers", "prefs", "diffs", "usage", "recap", "services", "relay", "launch", "launchAgents", "memory"), Protocol.CAPABILITIES.toSet())
     }
 }

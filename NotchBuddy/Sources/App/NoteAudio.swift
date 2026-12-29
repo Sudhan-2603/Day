@@ -97,7 +97,7 @@ final class ChannelRecorder: @unchecked Sendable {
         }
     }
 
-    /// Closes the file at once, waiting for what is queued (when Day quits).
+    /// Closes the file at once, waiting for what is queued (when Coucou quits).
     func closeNow() {
         queue.sync { file = nil }
     }
@@ -172,7 +172,7 @@ final class SystemAudioTap: @unchecked Sendable {
     func start(sink: @escaping @Sendable ([Float]) -> Void) throws {
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
         description.uuid = UUID()
-        description.name = "Day Notetaker"
+        description.name = "Coucou Notetaker"
         description.isPrivate = true
         description.muteBehavior = .unmuted
 
@@ -195,7 +195,7 @@ final class SystemAudioTap: @unchecked Sendable {
 
         let outputUID = try Self.defaultOutputUID()
         let aggregate: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Day Notetaker",
+            kAudioAggregateDeviceNameKey: "Coucou Notetaker",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,

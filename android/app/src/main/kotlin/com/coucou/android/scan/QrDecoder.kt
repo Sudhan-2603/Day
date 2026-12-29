@@ -1,4 +1,4 @@
-package com.Day.android.scan
+package com.coucou.android.scan
 
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap

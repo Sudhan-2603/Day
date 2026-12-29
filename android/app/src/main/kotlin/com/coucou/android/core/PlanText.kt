@@ -1,6 +1,6 @@
-package com.Day.android.core
+package com.coucou.android.core
 
-import com.Day.android.link.PlanWindow
+import com.coucou.android.link.PlanWindow
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.TextStyle

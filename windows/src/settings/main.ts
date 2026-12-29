@@ -1,4 +1,4 @@
-// The Day window (settings.html): Flow dictation, the Notetaker and, under
+// The Coucou window (settings.html): Flow dictation, the Notetaker and, under
 // Notch, every setting of the island — the place where anything that writes to
 // disk is confirmed. The window's frame and the Flow pages live in ../hub; the
 // island's settings are drawn here, one Notch page at a time.
@@ -19,9 +19,17 @@ import {
   sanitizeDeclared, toggleDeclared, type PillDefinition,
 } from "../core/pills";
 import { h, clear } from "../views/dom";
+import { drawWardrobeIcon } from "../mochi/skin-outfits";
+import { loadUserSkins } from "../mochi/skin-loader";
+import { isSkinSelection, onSkinsChange, skinLabel, skinSelections } from "../mochi/skins";
+import {
+  OUTFIT_KEYS, OUTFIT_SELECTIONS, WARDROBE_STRINGS, parseOutfit, seasonalOutfit, wardrobeHeader,
+  type OutfitSelection,
+} from "../mochi/wardrobe";
 import { startHub, type PageId } from "../hub/shell";
 import { FLOW_PAGE_RENDERERS } from "../hub/pages";
 import { claudeModelControl } from "./claude-models";
+import { agentsSection } from "./agents";
 import { phoneSection } from "./phone";
 import { whatsappSection } from "./whatsapp";
 import { WHATSAPP_ID } from "../core/whatsapp";
@@ -46,15 +54,10 @@ let root: HTMLElement = windowRoot;
 let hub: { redraw(): void; current(): PageId } | null = null;
 
 async function save() {
-  if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem("day_settings", JSON.stringify(settings));
-    } catch {}
-  }
   await Bridge.saveSettings(settings);
 }
 
-/** A colour was picked for a pill's Day (see ./colors.ts): the island follows. */
+/** A colour was picked for a pill's Mochi (see ./colors.ts): the island follows. */
 function pickColor(next: Record<string, string>) {
   settings.pillColors = next;
   void save();
@@ -96,7 +99,7 @@ const HOOKS_CHANGE: Change = {
   preview: Bridge.hooksPreview,
   apply: Bridge.hooksApply,
   get installText() { return t("This is exactly what will change in your settings.json. Your own hooks are left untouched."); },
-  get removeText() { return t("This removes Day's entries only. Your own hooks are left untouched."); },
+  get removeText() { return t("This removes Coucou's entries only. Your own hooks are left untouched."); },
   get installButton() { return t("Back up and write"); },
   get removeButton() { return t("Back up and remove"); },
   done: (backup) => backup
@@ -107,7 +110,7 @@ const HOOKS_CHANGE: Change = {
 const STATUS_LINE_CHANGE: Change = {
   preview: Bridge.statusLinePreview,
   apply: Bridge.statusLineApply,
-  get installText() { return t("This is exactly what will change: only the status line. If you already have one it keeps working, Day's relay runs it for you."); },
+  get installText() { return t("This is exactly what will change: only the status line. If you already have one it keeps working, Coucou's relay runs it for you."); },
   get removeText() { return t("This puts your previous status line back, or removes the entry if there was none."); },
   get installButton() { return t("Back up and write"); },
   get removeButton() { return t("Back up and remove"); },
@@ -181,7 +184,7 @@ function claudeSection(status: HookStatus): HTMLElement {
   const section = h(
     "section",
     {},
-    h("h2", {}, statusDot(status.installed), h("span", { text: "Day - Personal Intelligence" })),
+    h("h2", {}, statusDot(status.installed), h("span", { text: "Claude Code" })),
     body,
   );
 
@@ -195,7 +198,7 @@ function claudeSection(status: HookStatus): HTMLElement {
     redraw();
     const head = section.querySelector("h2")!;
     clear(head);
-    head.append(statusDot(status.installed), h("span", { text: "Day - Personal Intelligence" }));
+    head.append(statusDot(status.installed), h("span", { text: "Claude Code" }));
   };
 
   function draw() {
@@ -203,7 +206,7 @@ function claudeSection(status: HookStatus): HTMLElement {
       h("div", {
         class: "hint",
         text: status.installed
-          ? t("Day is hooked into your Claude Code sessions. Tool calls, questions and permission requests show up in the island, and you can answer them there.")
+          ? t("Coucou is hooked into your Claude Code sessions. Tool calls, questions and permission requests show up in the island, and you can answer them there.")
           : t("Install the hooks to see your Claude Code sessions in the island and approve permissions without leaving what you are doing."),
       }),
       h("div", { class: "row" },
@@ -220,7 +223,13 @@ function claudeSection(status: HookStatus): HTMLElement {
     if (!status.hookReady) {
       body.append(h("div", {
         class: "notice warn",
-        text: t("Day-hook.exe is not in place yet. Restart Day; if it still fails, build it with `cargo build -p Day-hook`."),
+        text: t("coucou-hook.exe is not in place yet. Restart Coucou; if it still fails, build it with `cargo build -p coucou-hook`."),
+      }));
+    }
+    if (status.relayError) {
+      body.append(h("div", {
+        class: "notice warn",
+        text: t("The hook relay could not start ({error}). Hooks will not reach Coucou.", { error: status.relayError }),
       }));
     }
 
@@ -248,6 +257,11 @@ function claudeSection(status: HookStatus): HTMLElement {
   }
 
   draw();
+  void onEvent<string | null>("pipe-error", (err) => {
+    if (!section.isConnected) return;
+    status.relayError = err ?? null;
+    redraw();
+  });
   return section;
 }
 
@@ -260,12 +274,12 @@ function claudeSection(status: HookStatus): HTMLElement {
  * that has been confirmed. A status line the user had keeps working.
  */
 const PLAN_SETTINGS_TEXT = {
-  get claude() { return t("Shows your Claude plan usage (5-hour and weekly limits) in the island's header. Day adds a status line relay in ~/.claude/settings.json. If you already have a status line, it keeps working as before. Pro and Max plans only."); },
+  get claude() { return t("Shows your Claude plan usage (5-hour and weekly limits) in the island's header. Coucou adds a status line relay in ~/.claude/settings.json. If you already have a status line, it keeps working as before. Pro and Max plans only."); },
   get claudeCli() { return t("The numbers come from the Claude Code command-line tool. The Claude desktop app does not report them, so the gauge stays empty if you only use the desktop app."); },
-  get showClaude() { return t("Show in island"); },
+  get showClaude() { return t("Show in notch"); },
   get showClaudeCompact() { return t("Show in compact island"); },
-  get codex() { return t("Shows your Codex plan usage (weekly limit and free resets left) in the island's header. Day asks the Codex CLI (codex app-server) when the pill shows; nothing is installed. Codex must be signed in with ChatGPT."); },
-  get showCodex() { return t("Show Codex plan in the island"); },
+  get codex() { return t("Shows your Codex plan usage (weekly limit and free resets left) in the island's header. Coucou asks the Codex CLI (codex app-server) when the pill shows; nothing is installed. Codex must be signed in with ChatGPT."); },
+  get showCodex() { return t("Show Codex plan in the notch"); },
 };
 
 function planSection(status: HookStatus): HTMLElement {
@@ -345,6 +359,15 @@ function planSection(status: HookStatus): HTMLElement {
               onclick: () => void reviewChange(body, STATUS_LINE_CHANGE, true, redraw, () => void rebuild()),
             }),
       ),
+      // Codex: nothing to install, Coucou asks the Codex CLI when the pill shows.
+      h("div", { class: "hint", text: PLAN_SETTINGS_TEXT.codex }),
+      h("div", { class: "row" },
+        h("label", { text: PLAN_SETTINGS_TEXT.showCodex }),
+        toggle(settings.showCodexPlanInNotch, (on) => {
+          settings.showCodexPlanInNotch = on;
+          void save();
+        }),
+      ),
     );
   }
 
@@ -356,7 +379,7 @@ function planSection(status: HookStatus): HTMLElement {
 
 /** The plan people know, by provider. */
 const SUBSCRIPTION_NAMES: Record<string, string> = {
-  anthropic: "Claude", google: "Google Gemini", openai: "ChatGPT",
+  anthropic: "Claude", google: "Google Gemini", openai: "ChatGPT", cursor: "Cursor", copilot: "GitHub Copilot",
 };
 
 /**
@@ -408,7 +431,7 @@ function subscriptionsSection(): HTMLElement {
     h("h2", { text: t("Your AI subscriptions") }),
     h("div", {
       class: "hint",
-      text: t("Chat on the plan you already pay for. Day asks your AI's official terminal tool, signed in with your own account: it never sees your password or your key."),
+      text: t("Chat on the plan you already pay for. Coucou asks your AI's official terminal tool, signed in with your own account: it never sees your password or your key."),
     }),
     list,
   );
@@ -569,7 +592,7 @@ function activePillsSection(connected: Record<string, boolean>): HTMLElement {
     "section",
     {},
     h("h2", {}, h("span", { text: t("Active pills") })),
-    h("div", { class: "hint", text: t("Choose the tools you use. Day only shows what you declare here.") }),
+    h("div", { class: "hint", text: t("Choose the tools you use. Coucou only shows what you declare here.") }),
     slots,
     h("div", { class: "row" }, h("label", { text: t("Main tool") }), main),
     groups,
@@ -881,6 +904,8 @@ const INTEGRATIONS: IntegrationDef[] = [
     fields: [{ key: "calcom-api-key", label: N_("API key"), placeholder: "cal_…", secret: true }] },
   // Nothing to enter: Spotify is read from the OS (src-tauri/src/spotify.rs).
   { id: "integration_spotify", name: "Spotify", color: "#1DB954", fields: [] },
+  // Nothing to enter: Yandex Music is read from the OS (src-tauri/src/yandex_music.rs).
+  { id: "integration_yandex_music", name: N_("Yandex Music"), color: "#FFEE00", fields: [] },
 ];
 
 const MAX_ACTIVE = MAX_DECLARED;
@@ -899,7 +924,7 @@ function integrationsSection(present: Record<string, boolean>): HTMLElement {
 
   function updateNote() {
     const used = settings.activeIntegrations.length;
-    note.textContent = t("Pick up to {max} pills to show next to Day — {used}/{max} in use. Keys are stored in the {store}, never on disk.", { max: MAX_ACTIVE, used, store: KEY_STORE });
+    note.textContent = t("Pick up to {max} pills to show next to Mochi — {used}/{max} in use. Keys are stored in the {store}, never on disk.", { max: MAX_ACTIVE, used, store: KEY_STORE });
   }
   declaredViews.push(updateNote);
 
@@ -956,6 +981,14 @@ function integrationsSection(present: Record<string, boolean>): HTMLElement {
       const hint = h("div", { class: "hint", style: "padding-top:5px" });
       rows.append(hint);
       void Bridge.spotifyInstalled().then((ok) => {
+        hint.textContent = ok === false ? t("Not installed") : "";
+      });
+    }
+    if (def.id === "integration_yandex_music") {
+      // Same as Spotify's row: said only when there is no Yandex Music to launch.
+      const hint = h("div", { class: "hint", style: "padding-top:5px" });
+      rows.append(hint);
+      void Bridge.yandexMusicInstalled().then((ok) => {
         hint.textContent = ok === false ? t("Not installed") : "";
       });
     }
@@ -1043,7 +1076,7 @@ function generalSection(): HTMLElement {
   // The closed island (core/closed.ts): what stays at the top of the screen.
   const closed = h("select", {}) as HTMLSelectElement;
   closed.append(
-    h("option", { value: "Day", text: t("Day, as on a Mac") }),
+    h("option", { value: "mochi", text: t("Mochi, as on a Mac without a notch") }),
     h("option", { value: "time", text: t("The time") }),
     h("option", { value: "datetime", text: t("The date and the time") }),
     h("option", { value: "claude", text: t("Claude usage") }),
@@ -1105,11 +1138,11 @@ function generalSection(): HTMLElement {
     h("h2", {}, h("span", { text: t("General") })),
     h("div", { class: "row" },
       h("label", { text: t("Sound") }),
-      volume,
       sound,
+      volume,
     ),
     h("div", { class: "row" }, soundsFolder, reloadSounds, customCount),
-    h("div", { class: "hint", text: t("Drop a file named like one of Day's sounds (finish.wav, approval.mp3, greet.m4a…) in the sounds folder to replace it, then Reload.") }),
+    h("div", { class: "hint", text: t("Drop a file named like one of Mochi's sounds (finish.wav, approval.mp3, greet.m4a…) in the sounds folder to replace it, then Reload.") }),
     h("div", { class: "row" },
       h("label", { text: t("Open on hover") }),
       openOnHover,
@@ -1119,7 +1152,12 @@ function generalSection(): HTMLElement {
       h("label", { text: t("Open for every pill’s alerts") }),
       toggle(settings.alertsFromAllPills, (v) => { settings.alertsFromAllPills = v; void save(); }),
     ),
-    h("div", { class: "hint", text: t("When a pill other than the one shown finishes or hits an error, the island shows it for a moment, then the pill you had comes back.") }),
+    h("div", { class: "hint", text: t("When a pill other than the one shown finishes or hits an error, the notch shows it for a moment, then the pill you had comes back.") }),
+    h("div", { class: "row" },
+      h("label", { text: t("Clicking an agent opens its window") }),
+      toggle(settings.clickOpensWindow, (v) => { settings.clickOpensWindow = v; void save(); }),
+    ),
+    h("div", { class: "hint", text: t("A click on a session's pill brings its terminal or editor forward, as Open terminal does.") }),
     h("div", { class: "row" },
       h("label", { text: t("Show clock in the island") }),
       toggle(settings.showClock, (v) => { settings.showClock = v; void save(); }),
@@ -1129,7 +1167,7 @@ function generalSection(): HTMLElement {
       h("label", { text: t("Closed island shows") }),
       closed,
     ),
-    h("div", { class: "hint", text: t("Once closed, a small island stays at the top of the screen. Hover it to bring Day back. Hidden, move the pointer to the very top of the screen.") }),
+    h("div", { class: "hint", text: t("A PC has no notch: once closed, a small island stays at the top of the screen. Hover it to bring Coucou back. Hidden, move the pointer to the very top of the screen.") }),
     h("div", { class: "row" },
       h("label", { text: t("Auto-close") }),
       autoClose,
@@ -1146,53 +1184,113 @@ function generalSection(): HTMLElement {
     ...recapRows(),
     ...updateRows(toggle, version),
     languageRow(),
-    localhostRow(),
-  );
-}
-
-function localhostRow(): HTMLElement {
-  const isRunningLocalhost = typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-  const localhostUrl = "http://localhost:1420/settings.html";
-
-  const openBtn = h("button", {
-    class: "primary",
-    text: isRunningLocalhost ? "Refresh Localhost" : "Open in Browser (Localhost)",
-    onclick: () => {
-      if (isRunningLocalhost) {
-        window.location.reload();
-      } else {
-        void Bridge.openUrl(localhostUrl);
-      }
-    },
-  });
-
-  const copyBtn = h("button", {
-    text: "Copy Localhost Link",
-    onclick: async () => {
-      try {
-        await navigator.clipboard.writeText(localhostUrl);
-        copyBtn.textContent = "Copied!";
-        setTimeout(() => { copyBtn.textContent = "Copy Localhost Link"; }, 2000);
-      } catch {}
-    },
-  });
-
-  return h("div", { class: "localhost-card", style: "margin-top:16px;padding:12px 14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px" },
-    h("div", { style: "display:flex;align-items:center;justify-content:space-between;margin-bottom:8px" },
-      h("div", { style: "display:flex;align-items:center;gap:8px" },
-        h("span", { style: "display:inline-block;width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399" }),
-        h("strong", { text: "Localhost Version (Web Browser)" }),
-      ),
-      h("span", { class: "tag", style: "font-family:monospace;font-size:11px", text: "http://localhost:1420/settings.html" }),
-    ),
-    h("div", { class: "hint", style: "margin-bottom:10px", text: "Access and configure the full Day settings layout directly in any web browser at local port 1420." }),
-    h("div", { style: "display:flex;gap:8px" }, openBtn, copyBtn)
   );
 }
 
 /**
+ * Settings → Wardrobe: what Mochi wears. The built-in outfits and every skin (the
+ * shipped ones and the user's folder), a click keeps one. The island learns of it
+ * through the saved settings, like any other preference.
+ */
+let wardrobeOff: (() => void) | null = null;
+
+/**
+ * Paints an icon on `canvas` so that it is whole and inside it, `margin` pixels from
+ * every edge. The icon is first drawn on a canvas twice as large (a tall hat, wide
+ * wings, a scarf's tail, or a body the icon code itself would cut at its own edge all
+ * come out complete), then scaled down and moved only as far as needed.
+ */
+function paintFitted(canvas: HTMLCanvasElement, dpr: number, margin: number, paint: (ctx: CanvasRenderingContext2D) => void) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const { width: W, height: H } = canvas;
+  const big = document.createElement("canvas");
+  big.width = W * 2;
+  big.height = H * 2;
+  const bctx = big.getContext("2d", { willReadFrequently: true });
+  if (!bctx) return;
+  // The icon's own origin lands half a canvas inside the large one, so it can overflow on every side.
+  bctx.setTransform(dpr, 0, 0, dpr, W / 2, H / 2);
+  paint(bctx);
+  const px = bctx.getImageData(0, 0, W * 2, H * 2).data;
+  let [x0, y0, x1, y1] = [W * 2, H * 2, -1, -1];
+  for (let y = 0; y < H * 2; y++) {
+    for (let x = 0; x < W * 2; x++) {
+      if (px[(y * W * 2 + x) * 4 + 3] > 8) {
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+      }
+    }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  if (x1 < 0) return;
+  // The picture's edges in the icon's own coordinates, then after shrinking about the middle.
+  const [l, r, t, b] = [x0 - W / 2, x1 + 1 - W / 2, y0 - H / 2, y1 + 1 - H / 2];
+  const s = Math.min(1, (W - 2 * margin) / (r - l), (H - 2 * margin) / (b - t));
+  const [sl, sr] = [W / 2 + (l - W / 2) * s, W / 2 + (r - W / 2) * s];
+  const [st, sb] = [H / 2 + (t - H / 2) * s, H / 2 + (b - H / 2) * s];
+  const dx = sl < margin ? margin - sl : sr > W - margin ? W - margin - sr : 0;
+  const dy = st < margin ? margin - st : sb > H - margin ? H - margin - sb : 0;
+  ctx.setTransform(s, 0, 0, s, W / 2 - s * W + dx, H / 2 - s * H + dy);
+  ctx.drawImage(big, 0, 0);
+}
+
+function wardrobeSection(): HTMLElement {
+  const ICON = 72;
+  const note = h("span", { class: "hint" });
+  const grid = h("div", { class: "wardrobe-set" });
+  const buttons = new Map<OutfitSelection, HTMLButtonElement>();
+
+  const nameOf = (sel: OutfitSelection) => (isSkinSelection(sel) ? skinLabel(sel) : t(OUTFIT_KEYS[sel]));
+  const refresh = () => {
+    const current = parseOutfit(settings.mochiOutfit);
+    for (const [sel, button] of buttons) button.classList.toggle("on", sel === current);
+    note.textContent = wardrobeHeader(null, current, new Date());
+  };
+  const draw = () => {
+    clear(grid);
+    buttons.clear();
+    const season = seasonalOutfit(new Date());
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const all = [...new Set<OutfitSelection>([...OUTFIT_SELECTIONS, ...(skinSelections() as OutfitSelection[])])];
+    for (const sel of all) {
+      const canvas = h("canvas") as HTMLCanvasElement;
+      canvas.width = canvas.height = Math.round(ICON * dpr);
+      paintFitted(canvas, dpr, Math.round(3 * dpr), (ctx) => {
+        drawWardrobeIcon(ctx, ICON, sel, season, WARDROBE_STRINGS.autoBadge);
+      });
+      const button = h("button", { class: "wardrobe-pick", title: nameOf(sel), "aria-label": nameOf(sel) },
+        canvas, h("span", { text: nameOf(sel) }));
+      button.addEventListener("click", () => {
+        settings.mochiOutfit = sel;
+        void save();
+        refresh();
+      });
+      buttons.set(sel, button);
+      grid.append(button);
+    }
+    refresh();
+  };
+
+  wardrobeOff?.();
+  wardrobeOff = onSkinsChange(draw);
+  void loadUserSkins();
+  declaredViews.push(refresh);
+  draw();
+  const folder = h("div", { class: "row" },
+    h("label", { text: t("Your own skins") }),
+    h("button", { text: t("Open skins folder"), onclick: () => void Bridge.openSkinsFolder() }),
+    h("span", { class: "hint", text: t("Drop a skin file (.json) in it: it shows up here by itself.") }),
+  );
+  return h("section", {}, h("h2", {}, h("span", { text: t("Wardrobe") }), note), grid, folder);
+}
+
+/**
  * Settings → General → Language, as on the Mac: "System" follows the
- * system's language when Day has it (else English), or one of the ten.
+ * system's language when Coucou has it (else English), or one of the ten.
  * Both windows and the tray switch in place, without a restart.
  */
 function languageRow(): HTMLElement {
@@ -1483,7 +1581,7 @@ function applyLanguage() {
 
 function applyDirection() {
   document.documentElement.dir = isRtl() ? "rtl" : "ltr";
-  document.title = "Day";
+  document.title = "Coucou";
 }
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
@@ -1493,15 +1591,6 @@ async function main() {
   if (boot) {
     settings = { ...settings, ...boot.settings };
     version = boot.version;
-  } else {
-    // Plain browser / localhost mode
-    if (typeof localStorage !== "undefined") {
-      try {
-        const stored = localStorage.getItem("day_settings");
-        if (stored) settings = { ...settings, ...JSON.parse(stored) };
-      } catch {}
-    }
-    version = "0.5.9 (Localhost)";
   }
   setLanguage(resolveLanguage(settings.language, systemLanguages()));
   applyDirection();
@@ -1536,66 +1625,87 @@ async function main() {
 /** The Notch page being shown. */
 let notchPage: PageId = "general";
 
-/** Reads what the sections of the Notch page show and draws them. */
+const INTEGRATION_KEYS = [
+  "stripe-api-key", "github-token", "gitlab-url", "gitlab-token", "gitea-url", "gitea-token", "vercel-token",
+  "n8n-url", "n8n-api-key", "resend-api-key", "notion-api-key", "calcom-api-key",
+] as const;
+
+async function fetchSecretsMap(keys: readonly string[]): Promise<Record<string, boolean>> {
+  const entries = await Promise.all(
+    keys.map(async (k) => [k, (await Bridge.secretPresent(k)) ?? false] as const),
+  );
+  return Object.fromEntries(entries);
+}
+
+/** Reads ONLY what the active Notch page needs and draws it. */
 async function render() {
-  const status = (await Bridge.hooksStatus()) ?? {
-    installed: false, planRelayInstalled: false, settingsPath: "", hookPath: "", hookReady: false,
-  };
-
-  const hasKey = (await Bridge.secretPresent("anthropic-api-key")) ?? false;
-  const claudeRelay = !hasKey && ((await Bridge.claudeReady()) ?? false);
-  const shortcutReport = await Bridge.shortcutsStatus();
-
-  const keys = [
-    "stripe-api-key", "github-token", "gitlab-url", "gitlab-token", "gitea-url", "gitea-token", "vercel-token",
-    "n8n-url", "n8n-api-key", "resend-api-key", "notion-api-key", "calcom-api-key",
-  ];
-  const present: Record<string, boolean> = {};
-  for (const k of keys) present[k] = (await Bridge.secretPresent(k)) ?? false;
-
-  // A main pill this build can run, and no pill declared twice.
-  settings = { ...settings, ...sanitizeDeclared(settings) };
-  const connected: Record<string, boolean> = { ...((await Bridge.agentHooksStatus()) ?? {}) };
-  for (const def of availablePills()) {
-    if (def.connect.kind === "key") {
-      connected[def.id] = present[def.connect.key] ?? (await Bridge.keyReady(def.connect.key)) ?? false;
-    }
-  }
-  /** A chat provider's key was saved or removed: its pill's row says so at once. */
-  const keyChanged = (key: string, on: boolean) => {
-    for (const def of availablePills()) {
-      if (def.connect.kind === "key" && def.connect.key === key) connected[def.id] = on;
-    }
-    for (const redraw of declaredViews) redraw();
-  };
-  const chatKeys: Record<string, boolean> = {};
-  for (const def of CLOUD) {
-    const key = providerDef(def.id).key!;
-    chatKeys[key] = (await Bridge.secretPresent(key)) ?? false;
-  }
-  const customKey = (await Bridge.secretPresent(CUSTOM_SERVER_KEY)) ?? false;
-
+  const page = notchPage;
   declaredViews.length = 0;
   localRedraw = null;
   shortcutsListener = null;
   generalSync = null;
-  clear(root);
-  const sections: Partial<Record<PageId, () => HTMLElement[]>> = {
-    general: () => [generalSection()],
-    pills: () => [activePillsSection(connected)],
-    agents: () => [claudeSection(status), planSection(status)],
-    chat: () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)],
-    integrations: () => [integrationsSection(present), ...whatsappSections()],
-    phone: () => [phoneSection(settings.phoneLink ?? false, toggle, settings)],
-    shortcuts: () => [shortcutsSection(shortcutReport)],
-  };
-  root.append(...(sections[notchPage]?.() ?? []));
-  if (notchPage === "general") {
-    root.append(h("div", {
-      class: "hint",
-      text: t("No telemetry. Network requests only go to the services you configure yourself."),
-    }));
+
+  let nodes: HTMLElement[] = [];
+
+  if (page === "general") {
+    nodes = [
+      generalSection(),
+      h("div", {
+        class: "hint",
+        text: t("No telemetry. Network requests only go to the services you configure yourself."),
+      }),
+    ];
+  } else if (page === "wardrobe") {
+    nodes = [wardrobeSection()];
+  } else if (page === "pills") {
+    settings = { ...settings, ...sanitizeDeclared(settings) };
+    const keyPills = availablePills().filter((def) => def.connect.kind === "key");
+    const uniqueKeys = [...new Set(keyPills.map((d) => (d.connect as { kind: "key"; key: string }).key))];
+    const [agentStatuses, keyMap] = await Promise.all([
+      Bridge.agentHooksStatus(),
+      Promise.all(uniqueKeys.map(async (k) => [k, (await Bridge.keyReady(k)) ?? false] as const))
+        .then(Object.fromEntries),
+    ]);
+    const connected: Record<string, boolean> = { ...(agentStatuses ?? {}) };
+    for (const def of keyPills) {
+      if (def.connect.kind === "key") connected[def.id] = keyMap[def.connect.key] ?? false;
+    }
+    nodes = [activePillsSection(connected)];
+  } else if (page === "agents") {
+    const [rawStatus, agents] = await Promise.all([
+      Bridge.hooksStatus(),
+      Bridge.agentHooksList(),
+    ]);
+    const status = rawStatus ?? {
+      installed: false, planRelayInstalled: false, settingsPath: "", hookPath: "", hookReady: false,
+    };
+    nodes = [claudeSection(status), agentsSection(agents), planSection(status)];
+  } else if (page === "chat") {
+    const cloudKeys = CLOUD.map((def) => providerDef(def.id).key!).filter(Boolean);
+    const [hasKey, chatKeys, customKey] = await Promise.all([
+      Bridge.secretPresent("anthropic-api-key").then((v) => v ?? false),
+      fetchSecretsMap(cloudKeys),
+      Bridge.secretPresent(CUSTOM_SERVER_KEY).then((v) => v ?? false),
+    ]);
+    const claudeRelay = !hasKey && ((await Bridge.claudeReady()) ?? false);
+    const keyChanged = () => {
+      for (const redraw of declaredViews) redraw();
+    };
+    nodes = [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)];
+  } else if (page === "integrations") {
+    const present = await fetchSecretsMap(INTEGRATION_KEYS);
+    nodes = [integrationsSection(present), ...whatsappSections()];
+  } else if (page === "phone") {
+    nodes = [phoneSection(settings.phoneLink ?? false, toggle, settings)];
+  } else if (page === "shortcuts") {
+    const shortcutReport = await Bridge.shortcutsStatus();
+    nodes = [shortcutsSection(shortcutReport)];
   }
+
+  // Avoid overwriting if the user switched tabs while async IPC was in flight.
+  if (notchPage !== page) return;
+  clear(root);
+  root.append(...nodes);
 }
 
 void main();

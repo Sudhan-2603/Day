@@ -1,4 +1,4 @@
-package com.Day.android.core
+package com.coucou.android.core
 
 /**
  * What the agent is doing, in words a person reads. The desktop sends the last step as the agent

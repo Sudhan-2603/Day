@@ -1,4 +1,4 @@
-package com.Day.android.app
+package com.coucou.android.app
 
 import android.content.Context
 import android.net.ConnectivityManager

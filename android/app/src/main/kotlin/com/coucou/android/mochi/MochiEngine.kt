@@ -1,8 +1,9 @@
-package com.Day.android.Day
+package com.coucou.android.mochi
 
-import com.Day.android.Day.outfit.Outfit
-import com.Day.android.core.Ease
-import com.Day.android.core.EaseFn
+import com.coucou.android.mochi.outfit.Outfit
+import com.coucou.android.mochi.skin.Skin
+import com.coucou.android.core.Ease
+import com.coucou.android.core.EaseFn
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
@@ -12,9 +13,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Day's animation state machine: a port of windows/src/Day/engine.ts (itself a port of
+ * Mochi's animation state machine: a port of windows/src/mochi/engine.ts (itself a port of
  * BotEngine.swift). Same constants, tweens, easings and particles. Drawing lives in
- * DayPainter; this class has no Android dependency so it runs in plain JVM unit tests.
+ * MochiPainter; this class has no Android dependency so it runs in plain JVM unit tests.
  *
  * Not ported yet: outfits (wardrobe), which the author's assets cover but are a later phase.
  */
@@ -43,14 +44,14 @@ private class Tween(
 
 private class Scheduled(val dueMs: Double, val action: () -> Unit)
 
-class DayEngine(
+class MochiEngine(
     /** Monotonic clock in milliseconds (performance.now() in the TS port). */
     private val clockMs: () -> Double,
     private val random: Random = Random.Default,
     private val sound: SoundSink = SoundSink { },
 ) {
     var isMini = false
-    /** Solid body colour for mini bots (null = Day gradient). */
+    /** Solid body colour for mini bots (null = Mochi gradient). */
     var bodyColor: Rgb? = null
 
     // Animated state (BotEngine `s`)
@@ -58,12 +59,20 @@ class DayEngine(
     var sx = 1.0; var sy = 1.0; var oy = 0.0; var ox = 0.0
     var tint = 0.0; var morph = 0.0; var hands = 0.0; var blush = 0.0; var es = 1.0; var badgeS = 0.0
 
-    // Outfit (the main Day only: minis never wear one). `outfit` is what is drawn; it changes only once the previous one has left.
+    // Outfit (the main Mochi only: minis never wear one). `outfit` is what is drawn; it changes only once the previous one has left.
     var outfit: Outfit = Outfit.NONE
         private set
     /** 0 = gone, 1 = fully on. */
     var outfitPresence = 0.0
     private var outfitTarget: Outfit = Outfit.NONE
+
+    /** A skin worn instead of a built-in outfit (then [outfit] is NONE), with the same leave-and-enter animation. */
+    internal var skin: Skin? = null
+        private set
+    private var skinTarget: Skin? = null
+
+    /** Something is worn, a built-in outfit or a skin. */
+    private val wearing: Boolean get() = outfit != Outfit.NONE || skin != null
 
     // Spring lag of the soft parts (pompoms, hat tips, scarf end), -1..1.
     var physDx = 0.0
@@ -82,12 +91,12 @@ class DayEngine(
     // Mouth spring (fraction of R)
     var slotH = 0.0; var slotHTarget = 0.0; var slotHVel = 0.0; var isChewing = false
 
-    var col: Rgb = DayConst.C_IDLE
-    var colT: Rgb = DayConst.C_IDLE
+    var col: Rgb = MochiConst.C_IDLE
+    var colT: Rgb = MochiConst.C_IDLE
 
     var state: BotState = BotState.IDLE
         private set
-    var cfg: BotStateCfg = DayConst.STATES.getValue(BotState.IDLE)
+    var cfg: BotStateCfg = MochiConst.STATES.getValue(BotState.IDLE)
         private set
 
     var eyeOverride: EyeShape? = null
@@ -155,7 +164,7 @@ class DayEngine(
         if (state == next && !force) return
         val prev = state
         state = next
-        cfg = DayConst.STATES.getValue(next)
+        cfg = MochiConst.STATES.getValue(next)
         colT = cfg.color
         if (Prop.TINT !in locks) tint = cfg.tint
         if (Prop.TILT !in locks) tgTilt = cfg.tilt
@@ -240,7 +249,7 @@ class DayEngine(
         anim(Prop.ROLL, keys(Triple(PI * 2 * turns, durationMs, Ease.inOut))) { roll = 0.0 }
     }
 
-    /** Peek wave, the "Day". Timings from BotEngine.greet(). */
+    /** Peek wave, the "coucou". Timings from BotEngine.greet(). */
     fun greet() {
         val t = now()
         val tok = ++greetToken
@@ -287,7 +296,7 @@ class DayEngine(
             miniNextBehavior = now() + 0.8 + random.nextDouble() * 1.7
             return
         }
-        permanentEye = emote?.let { DayConst.EMOTE_EYE.getValue(it) }
+        permanentEye = emote?.let { MochiConst.EMOTE_EYE.getValue(it) }
         if (permanentEye != null) {
             eyeOverride = permanentEye
             eyeOverrideUntil = Double.POSITIVE_INFINITY
@@ -300,7 +309,7 @@ class DayEngine(
 
     fun triggerEmote(emote: BotEmote, duration: Double = 1.8) {
         val t = now()
-        eyeOverride = DayConst.EMOTE_EYE.getValue(emote)
+        eyeOverride = MochiConst.EMOTE_EYE.getValue(emote)
         eyeOverrideUntil = t + duration
 
         when (emote) {
@@ -364,24 +373,31 @@ class DayEngine(
     }
 
     /**
-     * Dresses Day. Animated: the old outfit leaves (180 ms), the new one drops in (350 ms) and Day does a
-     * little squash (BotEngine.setOutfit on the Mac, setOutfit in windows/src/Day/engine.ts).
+     * Dresses Mochi. Animated: the old outfit leaves (180 ms), the new one drops in (350 ms) and Mochi does a
+     * little squash (BotEngine.setOutfit on the Mac, setOutfit in windows/src/mochi/engine.ts).
      */
-    fun setOutfit(next: Outfit, animated: Boolean = true) {
-        if (next == outfitTarget) return
+    fun setOutfit(next: Outfit, animated: Boolean = true) = setWorn(next, null, animated)
+
+    /** Dresses Mochi in a built-in outfit, or (with a [skin]) in a skin; [next] is then NONE. */
+    internal fun setWorn(next: Outfit, skin: Skin?, animated: Boolean = true) {
+        if (next == outfitTarget && skin?.id == skinTarget?.id) return
         outfitTarget = next
+        skinTarget = skin
         tweens.remove(Prop.OUTFIT_PRESENCE)
         locks.remove(Prop.OUTFIT_PRESENCE)
+        val none = next == Outfit.NONE && skin == null
         val enter = {
             outfit = next
+            this.skin = skin
             anim(Prop.OUTFIT_PRESENCE, keys(Triple(1.0, 350.0, Ease.inOut))) { squash() }
         }
         if (!animated) {
             outfit = next
-            outfitPresence = if (next != Outfit.NONE) 1.0 else 0.0
-        } else if (next == Outfit.NONE) {
-            anim(Prop.OUTFIT_PRESENCE, keys(Triple(0.0, 180.0, Ease.inOut))) { outfit = Outfit.NONE }
-        } else if (outfit == Outfit.NONE) {
+            this.skin = skin
+            outfitPresence = if (!none) 1.0 else 0.0
+        } else if (none) {
+            anim(Prop.OUTFIT_PRESENCE, keys(Triple(0.0, 180.0, Ease.inOut))) { outfit = Outfit.NONE; this.skin = null }
+        } else if (!wearing) {
             outfitPresence = 0.0
             enter()
         } else {
@@ -390,7 +406,7 @@ class DayEngine(
     }
 
     /** Wearing something visible: the body then turns as one piece when it rolls. */
-    val rigidRoll: Boolean get() = !isMini && outfit != Outfit.NONE && outfitPresence > 0.05
+    val rigidRoll: Boolean get() = !isMini && wearing && outfitPresence > 0.05
 
     /**
      * Reduce motion (Settings): no idle animation at all, so nothing moves until the state changes: no breathing, bouncing or scanning,
@@ -406,7 +422,7 @@ class DayEngine(
             abs(tgSy - sy) > 0.002 || abs(tgSx - sx) > 0.002 || abs(tgEs - es) > 0.002 ||
             slotH > 0.001 || abs(slotHVel) > 0.001 ||
             abs(col.r - colT.r) > 0.003 || abs(col.g - colT.g) > 0.003 || abs(col.b - colT.b) > 0.003 ||
-            (outfit != Outfit.NONE && (abs(physVx) > 0.01 || abs(physVy) > 0.01))
+            (wearing && (abs(physVx) > 0.01 || abs(physVy) > 0.01))
 
     // ── Tweens ──────────────────────────────────────────────────────────────────
 
@@ -471,7 +487,7 @@ class DayEngine(
         }
 
         tgYaw = ty
-        tgPitch = tp
+        tgPitch = tp * (skin?.lookRange ?: 1.0) // a skin on the face leaves the eyes less room to look up and down
         tgTilt = cfg.tilt
 
         if (n > waveStart && n < waveUntil) {

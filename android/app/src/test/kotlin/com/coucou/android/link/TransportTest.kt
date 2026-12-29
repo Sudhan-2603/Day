@@ -1,4 +1,4 @@
-package com.Day.android.link
+package com.coucou.android.link
 
 import java.io.IOException
 import java.net.Socket

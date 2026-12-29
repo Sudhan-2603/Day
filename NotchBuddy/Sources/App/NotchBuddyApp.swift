@@ -11,7 +11,7 @@ struct NotchBuddyApp: App {
         }
         #if !APPSTORE
         .commands {
-            // ⌘, and Day → Settings… open the notch's pages of the Day window.
+            // ⌘, and Coucou → Settings… open the notch's pages of the Coucou window.
             CommandGroup(replacing: .appSettings) {
                 Button(NSLocalizedString("Settings…", comment: "")) {
                     delegate.openSettings()

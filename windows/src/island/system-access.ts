@@ -47,8 +47,12 @@ export interface DeviceAlert {
 class SystemAccessService {
   private lastCopiedText = "";
   public clipboardCheckTimer: number | null = null;
+  public networkCheckTimer: number | null = null;
   public audioTimer: number | null = null;
   public realSystemInfo: RealSystemInfo | null = null;
+  private started = false;
+  private pinnedByNotification = false;
+  private lastSpotifyKey = "";
 
   // Active track state (synced with Windows System Media Controls)
   public audioTrack: AudioTrack = {
@@ -70,12 +74,38 @@ class SystemAccessService {
   private audioListeners: ((track: AudioTrack) => void)[] = [];
   private notificationListeners: ((notification: SystemNotification | null) => void)[] = [];
   private deviceListeners: ((alert: DeviceAlert | null) => void)[] = [];
+  private stateUnsub: (() => void) | null = null;
 
   constructor() {
     this.initAudioSync();
+    if (typeof navigator !== "undefined" && typeof navigator.onLine === "boolean") {
+      State.isOffline = !navigator.onLine;
+    }
+  }
+
+  /** Start background watchers (call once from the Island UI, not at import time). */
+  public start() {
+    if (this.started) return;
+    this.started = true;
     this.initClipboardWatcher();
     this.initNetworkWatcher();
     void this.refreshRealSystemInfo();
+  }
+
+  /** Stop background timers. */
+  public stop() {
+    this.started = false;
+    if (this.clipboardCheckTimer != null) {
+      window.clearInterval(this.clipboardCheckTimer);
+      this.clipboardCheckTimer = null;
+    }
+    if (this.networkCheckTimer != null) {
+      window.clearInterval(this.networkCheckTimer);
+      this.networkCheckTimer = null;
+    }
+    this.stopAudioProgress();
+    this.stateUnsub?.();
+    this.stateUnsub = null;
   }
 
   // ── Clipboard Monitoring ──────────────────────────────────────────────────
@@ -112,11 +142,13 @@ class SystemAccessService {
     this.notifyClipboard(item);
 
     // Auto-dismiss toast after 6 seconds unless user interacted
-    window.setTimeout(() => {
-      if (this.activeClipboard === item) {
-        this.notifyClipboard(null);
-      }
-    }, 6000);
+    if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
+      window.setTimeout(() => {
+        if (this.activeClipboard === item) {
+          this.notifyClipboard(null);
+        }
+      }, 6000);
+    }
   }
 
   private initClipboardWatcher() {
@@ -135,9 +167,11 @@ class SystemAccessService {
       void this.checkSystemClipboard();
     });
 
-    // Periodic check (every 1.5s when active)
+    // Periodic check (every 1.5s): native Tauri clipboard works even when overlay is unfocused.
+    const isTauri = "__TAURI_INTERNALS__" in window;
     this.clipboardCheckTimer = window.setInterval(() => {
-      if (typeof document !== "undefined" && document.hasFocus && document.hasFocus()) {
+      if (!State.systemAccessModules.clipboard) return;
+      if (isTauri || (typeof document !== "undefined" && document.hasFocus && document.hasFocus())) {
         void this.checkSystemClipboard();
       }
     }, 1500);
@@ -189,7 +223,7 @@ class SystemAccessService {
     if (Spotify.state.running && Spotify.state.track) {
       void Bridge.spotifyControl("playPause");
       this.audioTrack.playing = !Spotify.state.playing;
-    } else {
+    } else if (this.audioTrack.duration > 0) {
       this.audioTrack.playing = !this.audioTrack.playing;
       if (this.audioTrack.playing) {
         Sound.play("tap");
@@ -197,6 +231,8 @@ class SystemAccessService {
       } else {
         this.stopAudioProgress();
       }
+    } else {
+      return;
     }
     this.notifyAudio();
   }
@@ -204,7 +240,7 @@ class SystemAccessService {
   public forward() {
     if (Spotify.state.running && Spotify.state.track) {
       void Bridge.spotifyControl("next");
-    } else {
+    } else if (this.audioTrack.duration > 0) {
       Sound.play("pop");
       this.audioTrack.position = Math.min(this.audioTrack.duration, this.audioTrack.position + 15);
       this.notifyAudio();
@@ -214,7 +250,7 @@ class SystemAccessService {
   public reverse() {
     if (Spotify.state.running && Spotify.state.track) {
       void Bridge.spotifyControl("previous");
-    } else {
+    } else if (this.audioTrack.duration > 0) {
       Sound.play("pop");
       this.audioTrack.position = Math.max(0, this.audioTrack.position - 15);
       this.notifyAudio();
@@ -222,6 +258,7 @@ class SystemAccessService {
   }
 
   public seek(fraction: number) {
+    if (!Number.isFinite(fraction) || this.audioTrack.duration <= 0) return;
     const target = Math.min(Math.max(0, fraction * this.audioTrack.duration), this.audioTrack.duration);
     this.audioTrack.position = target;
     if (Spotify.state.running && Spotify.state.track) {
@@ -231,9 +268,9 @@ class SystemAccessService {
   }
 
   private startAudioProgress() {
-    if (this.audioTimer != null) return;
+    if (this.audioTimer != null || this.audioTrack.duration <= 0) return;
     this.audioTimer = window.setInterval(() => {
-      if (!this.audioTrack.playing) {
+      if (!this.audioTrack.playing || this.audioTrack.duration <= 0) {
         this.stopAudioProgress();
         return;
       }
@@ -253,19 +290,35 @@ class SystemAccessService {
   }
 
   private initAudioSync() {
-    // Sync with Spotify / Windows media when active
-    State.subscribe(() => {
+    // Sync with Spotify / system media only when track state actually changes
+    this.stateUnsub = State.subscribe(() => {
       const s = Spotify.state;
       if (s.running && s.track) {
+        const key = `${s.track.title}|${s.track.artist}|${s.track.album}|${s.track.duration}|${s.position}|${s.playing}|${s.volume ?? 75}`;
+        if (key === this.lastSpotifyKey) return;
+        this.lastSpotifyKey = key;
         this.audioTrack = {
           title: s.track.title || "Unknown Track",
           artist: s.track.artist || "Unknown Artist",
           album: s.track.album || "",
-          duration: s.track.duration || 200,
+          duration: s.track.duration || 0,
           position: s.position || 0,
           playing: s.playing,
           volume: s.volume ?? 75,
         };
+        this.notifyAudio();
+      } else if (this.lastSpotifyKey !== "") {
+        this.lastSpotifyKey = "";
+        this.audioTrack = {
+          title: "No media playing",
+          artist: "System Audio Idle",
+          album: "",
+          duration: 0,
+          position: 0,
+          playing: false,
+          volume: this.audioTrack.volume,
+        };
+        this.stopAudioProgress();
         this.notifyAudio();
       }
     });
@@ -282,6 +335,10 @@ class SystemAccessService {
 
   private notifyNotification(n: SystemNotification | null) {
     this.activeNotification = n;
+    if (!n && this.pinnedByNotification) {
+      this.pinnedByNotification = false;
+      if (!State.pendingApproval) State.isPinned = false;
+    }
     for (const l of this.notificationListeners) l(n);
   }
 
@@ -297,19 +354,22 @@ class SystemAccessService {
       expanded: true,
     };
     Sound.play("pop");
+
+    // Remember whether this notification pinned the island so dismiss unpins it cleanly
+    if (State.mode !== "expanded" && !State.isPinned) {
+      State.isPinned = true;
+      this.pinnedByNotification = true;
+    }
     this.notifyNotification(notification);
 
-    // Expand Island to show all details if collapsed
-    if (State.mode !== "expanded") {
-      State.isPinned = true;
-    }
-
     // Auto-dismiss after 8 seconds
-    window.setTimeout(() => {
-      if (this.activeNotification === notification) {
-        this.notifyNotification(null);
-      }
-    }, 8000);
+    if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
+      window.setTimeout(() => {
+        if (this.activeNotification === notification) {
+          this.notifyNotification(null);
+        }
+      }, 8000);
+    }
   }
 
   public dismissNotification() {
@@ -330,6 +390,10 @@ class SystemAccessService {
     for (const l of this.deviceListeners) l(alert);
   }
 
+  public dismissDeviceAlert() {
+    this.notifyDevice(null);
+  }
+
   public triggerDeviceAlert(type: "wifi" | "bluetooth", name: string, status: "connected" | "disconnected" = "connected") {
     if (!State.systemAccessModules.deviceAlerts) return;
     const alert: DeviceAlert = {
@@ -342,11 +406,13 @@ class SystemAccessService {
     this.notifyDevice(alert);
 
     // Dynamic Island connection pill stays for 4.5 seconds then smoothly folds back
-    window.setTimeout(() => {
-      if (this.activeDeviceAlert === alert) {
-        this.notifyDevice(null);
-      }
-    }, 4500);
+    if (typeof window !== "undefined" && typeof window.setTimeout === "function") {
+      window.setTimeout(() => {
+        if (this.activeDeviceAlert === alert) {
+          this.notifyDevice(null);
+        }
+      }, 4500);
+    }
   }
 
   public async refreshRealSystemInfo() {
@@ -373,20 +439,21 @@ class SystemAccessService {
       State.notify();
       void this.refreshRealSystemInfo().then(() => {
         const netName = this.realSystemInfo?.network_name || "Wi-Fi";
-        this.triggerDeviceAlert("wifi", `${netName} Connected`, "connected");
+        this.triggerDeviceAlert("wifi", netName, "connected");
       });
     });
     window.addEventListener("offline", () => {
       State.isOffline = true;
       State.notify();
       const netName = this.realSystemInfo?.network_name || "Wi-Fi";
-      this.triggerDeviceAlert("wifi", `${netName} Disconnected`, "disconnected");
+      this.triggerDeviceAlert("wifi", netName, "disconnected");
     });
 
-    // Periodic connectivity & real system check (every 10s)
-    window.setInterval(() => {
+    // Periodic connectivity & real system check (every 30s to reduce subprocess overhead)
+    this.networkCheckTimer = window.setInterval(() => {
       void this.refreshRealSystemInfo();
-    }, 10_000);
+    }, 30_000);
+    window.addEventListener("pagehide", () => this.stop(), { once: true });
   }
 }
 

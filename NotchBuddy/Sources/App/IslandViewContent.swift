@@ -63,6 +63,12 @@ struct IslandViewContent: View {
             #else
             EmptyView()
             #endif
+        case .mochi:
+            #if !APPSTORE
+            MochiResultCardView()
+            #else
+            EmptyView()
+            #endif
         }
     }
 }
@@ -181,10 +187,10 @@ struct OverviewView: View {
             // ↗ jump button — last in ZStack so it renders on top; hidden while any detail is open
             #if !APPSTORE
             let hideJumpButton = showingN8nDetail || state.showingPlanDetail || activeDiffId != nil
-                || agent?.id == DaydoroController.pillId
+                || agent?.id == CoucoudoroController.pillId
             #else
             let hideJumpButton = showingN8nDetail || activeDiffId != nil
-                || agent?.id == DaydoroController.pillId
+                || agent?.id == CoucoudoroController.pillId
             #endif
             if !hideJumpButton {
                 Button(action: { openAgentTarget(agent) }) {
@@ -203,8 +209,8 @@ struct OverviewView: View {
         }
     }
 
-    /// Open in a corner: the card beside Day and his circle (CornerArcView, drawn over the
-    /// island), full height. The cards keep room on their left for Day at the notch; here it
+    /// Open in a corner: the card beside Mochi and his circle (CornerArcView, drawn over the
+    /// island), full height. The cards keep room on their left for Mochi at the notch; here it
     /// is cut off, so they start at the card's edge.
     private var cornerBody: some View {
         let placement = state.islandPlacement
@@ -280,9 +286,13 @@ struct OverviewView: View {
         case "integration_claude":
             if ClaudeHost.activate(task.hostApp) { return }
             // openApplication also brings a running VS Code forward; activate() is ignored on macOS 14+.
-            let vscode = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode")
-                ?? URL(fileURLWithPath: "/Applications/Visual Studio Code.app")
-            NSWorkspace.shared.openApplication(at: vscode, configuration: .init(), completionHandler: nil)
+            // hostApp is nil right after a relaunch: without VS Code the hardcoded path opened
+            // nothing at all (#679), so fall back to the session's terminal like openSessionApp.
+            if let vscode = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode") {
+                NSWorkspace.shared.openApplication(at: vscode, configuration: .init(), completionHandler: nil)
+            } else if !TerminalTarget.activate(sessionBundleId: task.sessionBundleId) {
+                NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"))
+            }
         case "integration_resend":
             NSWorkspace.shared.open(URL(string: "https://resend.com/emails")!)
         case "integration_mail":
@@ -295,7 +305,7 @@ struct OverviewView: View {
                 NSWorkspace.shared.openApplication(at: url, configuration: .init(), completionHandler: nil)
             }
             #endif
-        case "integration_Daydoro":
+        case "integration_coucoudoro":
             break
         case "integration_crypto":
             let exchange = CryptoSettings.exchange
@@ -357,6 +367,10 @@ struct OverviewView: View {
         case "integration_spotify":
             #if !APPSTORE
             SpotifyController.shared.openSpotify()
+            #endif
+        case "integration_yandex_music":
+            #if !APPSTORE
+            YandexMusicController.shared.openYandexMusic()
             #endif
         default:
             // Non-integration real tasks
@@ -778,7 +792,7 @@ struct ErrorView: View {
                             openClaudeDesktopApp()
                             NotificationCenter.default.post(name: .islandCollapse, object: nil)
                         }
-                    } else {
+                    } else if !isPhoneTask(task) {
                         PrimaryButton("Open terminal") {
                             openSessionApp(task)
                             NotificationCenter.default.post(name: .islandCollapse, object: nil)
@@ -799,6 +813,13 @@ struct ErrorView: View {
 
 /// The app a session runs in (its terminal, or VS Code), else any known terminal.
 /// Only brings apps to the front, so the App Store build has it too.
+/// A Claude Code run this Mac started for the iPhone: no window to open.
+@MainActor
+private func isPhoneTask(_ task: AgentTask?) -> Bool {
+    guard let id = task?.sessionId, !id.isEmpty else { return false }
+    return PhoneTaskSessions.ids.contains(id)
+}
+
 private func openSessionApp(_ task: AgentTask?) {
     if !(task?.pill == "integration_claude" && ClaudeHost.activate(task?.hostApp)),
        !TerminalTarget.activate(sessionBundleId: task?.sessionBundleId) {
@@ -806,13 +827,29 @@ private func openSessionApp(_ task: AgentTask?) {
     }
 }
 
-/// Brings the Claude desktop app forward (or launches it) — target of the Claude Desktop pill.
+/// Opens the Claude desktop app on the active Claude Code session — target of the Claude Desktop pill.
 private let claudeDesktopBundleId = "com.anthropic.claudefordesktop"
 
 private func openClaudeDesktopApp() {
-    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: claudeDesktopBundleId) {
+    // Deep-link to the most recently active Claude Code session (the app's own
+    // "Continue Last Claude Code Session" action) so the button lands in that
+    // session, not wherever the app window was last left. Opening the claude://
+    // URL also launches or foregrounds the app, so it replaces the plain raise.
+    guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: claudeDesktopBundleId) != nil else { return }
+    if let deepLink = URL(string: "claude://code/continue?session=last&source=desktop_action") {
+        NSWorkspace.shared.open(deepLink)
+    } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: claudeDesktopBundleId) {
         NSWorkspace.shared.openApplication(at: url, configuration: .init(), completionHandler: nil)
     }
+}
+
+/// Settings → General → Clicking an agent opens its window: the session's terminal or app comes
+/// forward as Open terminal brings it. A pill with a waiting request stays on its card.
+@MainActor
+private func openWindowOnPillClick(_ task: AgentTask, state: AppState) {
+    guard state.clickOpensWindow, task.source != .n8n, state.pendingApproval?.pillId != task.id else { return }
+    if task.pill == "agent_claude-desktop" { openClaudeDesktopApp() } else { openSessionApp(task) }
+    NotificationCenter.default.post(name: .islandCollapse, object: nil)
 }
 
 // MARK: - Finished
@@ -840,7 +877,7 @@ struct FinishedView: View {
                             openClaudeDesktopApp()
                             NotificationCenter.default.post(name: .islandCollapse, object: nil)
                         }
-                    } else {
+                    } else if !isPhoneTask(state.focusTask) {
                         PrimaryButton("Open terminal") {
                             openSessionApp(state.focusTask)
                             NotificationCenter.default.post(name: .islandCollapse, object: nil)
@@ -946,7 +983,17 @@ struct DiffCardView: View {
             return
         }
         #endif
-        NSWorkspace.shared.open(URL(fileURLWithPath: path))
+        let fileURL = URL(fileURLWithPath: path)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir),
+              !isDir.boolValue,
+              fileURL.pathExtension.lowercased() != "app",
+              let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isRegularFile == true,
+              values.isSymbolicLink != true else {
+            return
+        }
+        NSWorkspace.shared.open(fileURL)
     }
 }
 
@@ -1175,14 +1222,11 @@ struct ChooseView: View {
         ZStack(alignment: .leading) {
             CardBackground(wash: nil)
             VStack(alignment: .leading, spacing: 8) {
-                let fileName = state.droppedFile?.name ?? "file"
+                let fileName = state.droppedFile?.label ?? "file"
                 Text(String(format: String(localized: "file.ready %@"), fileName))
                     .font(.system(size: 14, weight: .semibold))
                 Text("What do you want to do with it?").font(.system(size: 12.5)).foregroundColor(Color(hex: "#9398A1"))
-                HStack(spacing: 8) {
-                    PrimaryButton("Ask a question") { state.view = .prompt }
-                    SecondaryButton("Send by email") { state.view = .mail }
-                }
+                ChooseActions(state: state, askTitle: "Ask a question") { state.view = $0 }
             }
             .padding(.leading, 98)
             .padding(.trailing, 18)
@@ -1206,7 +1250,7 @@ struct MailView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text("New email").font(.system(size: 12, weight: .semibold))
-                    if let name = state.droppedFile?.name {
+                    if let name = state.droppedFile?.label {
                         Text(String(format: String(localized: "mail.with %@"), name))
                             .font(.system(size: 12)).foregroundColor(Color(hex: "#8E939C"))
                             .lineLimit(1).truncationMode(.middle)
@@ -1284,11 +1328,11 @@ struct MailView: View {
             statusMsg = ""
             let recipient = to
             let msgBody  = bodyText
-            let fileURL  = state.droppedFile?.url
+            let files    = state.droppedFile?.toSend() ?? []
             Task {
                 let ok = await sendViaResend(apiKey: apiKey, from: fromAddr,
                                               to: recipient, subject: subj,
-                                              body: msgBody, fileURL: fileURL)
+                                              body: msgBody, files: files)
                 await MainActor.run {
                     isSending = false
                     if ok { onSuccess(recipient: recipient) }
@@ -1305,7 +1349,7 @@ struct MailView: View {
     }
 
     private func sendViaResend(apiKey: String, from: String, to: String,
-                                subject: String, body: String, fileURL: URL?) async -> Bool {
+                                subject: String, body: String, files: [URL]) async -> Bool {
         guard let url = URL(string: "https://api.resend.com/emails") else { return false }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
@@ -1318,12 +1362,12 @@ struct MailView: View {
             "subject": subject,
             "text": body.isEmpty ? " " : body
         ]
-        if let fileURL, let data = try? Data(contentsOf: fileURL) {
-            payload["attachments"] = [[
-                "filename": fileURL.lastPathComponent,
-                "content": data.base64EncodedString()
-            ]]
+        let attachments = files.compactMap { file in
+            (try? Data(contentsOf: file)).map {
+                ["filename": file.lastPathComponent, "content": $0.base64EncodedString()]
+            }
         }
+        if !attachments.isEmpty { payload["attachments"] = attachments }
         guard let httpBody = try? JSONSerialization.data(withJSONObject: payload) else { return false }
         request.httpBody = httpBody
         guard let (_, response) = try? await URLSession.shared.data(for: request) else { return false }
@@ -1341,8 +1385,7 @@ struct MailView: View {
             return
         }
         var items: [Any] = [bodyText.isEmpty ? " " : bodyText]
-        if let url = state.droppedFile?.url,
-           FileManager.default.fileExists(atPath: url.path) {
+        for url in state.droppedFile?.toSend() ?? [] where FileManager.default.fileExists(atPath: url.path) {
             items.append(url)
         }
         service.recipients = [to]
@@ -1359,14 +1402,10 @@ struct MailView: View {
         let bodyExpr = bodyLines.map { "\"\(asEscape($0))\"" }.joined(separator: " & linefeed & ")
             + " & return & return"
 
-        let attachBlock: String
-        if let url = state.droppedFile?.url,
-           FileManager.default.fileExists(atPath: url.path) {
-            let escapedPath = asEscape(url.path)
-            attachBlock = "make new attachment with properties {file name:(POSIX file \"\(escapedPath)\")} at after the last paragraph of content"
-        } else {
-            attachBlock = ""
-        }
+        let attachBlock = (state.droppedFile?.toSend() ?? [])
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .map { "make new attachment with properties {file name:(POSIX file \"\(asEscape($0.path))\")} at after the last paragraph of content" }
+            .joined(separator: "\n                ")
 
         let script = """
         tell application "Mail"
@@ -1821,7 +1860,7 @@ struct ChatBubble: View {
                         if isStreaming {
                             TimelineView(.periodic(from: .now, by: 0.5)) { tl in
                                 let show = Int(tl.date.timeIntervalSinceReferenceDate / 0.5).isMultiple(of: 2)
-                                // A plan being written (```Day-mail) is not shown as raw JSON.
+                                // A plan being written (```coucou-mail) is not shown as raw JSON.
                                 Text(MailPlanParser.extract(message.content).prose + (show ? "▌" : " "))
                                     .font(.system(size: 12.5))
                                     .foregroundColor(Color(hex: "#B0B5BE"))
@@ -2066,7 +2105,7 @@ struct IntegrationCardView: View {
             #endif
         case "integration_crypto":
             return true  // public market data: no key, nothing to set up
-        case "integration_Daydoro":
+        case "integration_coucoudoro":
             return true  // a local countdown: nothing to connect
         case "integration_portfolio":
             return PortfolioSettings.hasAnyAccount
@@ -2176,6 +2215,15 @@ struct IntegrationCardView: View {
     private var isSpotify: Bool {
         #if !APPSTORE
         return task.id == "integration_spotify"
+        #else
+        return false
+        #endif
+    }
+
+    // Yandex Music: its own card for every state (playing, idle, not installed, Now Playing unavailable)
+    private var isYandexMusic: Bool {
+        #if !APPSTORE
+        return task.id == "integration_yandex_music"
         #else
         return false
         #endif
@@ -2325,8 +2373,8 @@ struct IntegrationCardView: View {
             // Its own card in every state (loading, no coins, prices).
             CryptoCardView()
                 .transition(.opacity)
-        } else if task.id == DaydoroController.pillId {
-            DaydoroCardView()
+        } else if task.id == CoucoudoroController.pillId {
+            CoucoudoroCardView()
                 .transition(.opacity)
         } else if task.id == "integration_portfolio" {
             PortfolioCardView()
@@ -2345,6 +2393,11 @@ struct IntegrationCardView: View {
         } else if isSpotify {
             #if !APPSTORE
             SpotifyCardView()
+                .transition(.opacity)
+            #endif
+        } else if isYandexMusic {
+            #if !APPSTORE
+            YandexMusicCardView()
                 .transition(.opacity)
             #endif
         } else if agentSessionActive {
@@ -4230,8 +4283,9 @@ struct TickerShimmerText: View {
     @Environment(\.islandViewActive) private var viewActive
 
     var body: some View {
-        // A 2.2 s sweep at display refresh rate. Paused when hidden.
-        TimelineView(.animation(paused: paused || !viewActive)) { tl in
+        // A 2.2 s sweep at 30 fps (#1116). Paused when hidden.
+        TimelineView(.animation(minimumInterval: MochiFrameClock.interval(fps: 30),
+                                paused: paused || !viewActive)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let p = CGFloat(t.truncatingRemainder(dividingBy: 2.2) / 2.2)
             // phase sweeps -0.1 → 1.1 so white peak enters from left and exits right
@@ -4287,8 +4341,8 @@ struct AgentPillsView: View {
     @ViewBuilder
     private func pill(_ task: AgentTask) -> some View {
         #if !APPSTORE
-        if task.id == DaydoroController.pillId {
-            DaydoroPill(task: task, state: state, swapping: $swapping) {
+        if task.id == CoucoudoroController.pillId {
+            CoucoudoroPill(task: task, state: state, swapping: $swapping) {
                 swapping = true
                 state.setFocus(task.id)
                 SoundEngine.shared.play("blip")
@@ -4308,17 +4362,25 @@ struct AgentPillsView: View {
                 SoundEngine.shared.play("blip")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { swapping = false }
             }
+        } else if task.id == "integration_yandex_music" {
+            YandexMusicPill(task: task, swapping: $swapping) {
+                swapping = true
+                state.setFocus(task.id)
+                SoundEngine.shared.play("blip")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { swapping = false }
+            }
         } else {
             AgentPill(task: task, state: state, swapping: $swapping) {
                 swapping = true
                 state.setFocus(task.id)
                 SoundEngine.shared.play("blip")
+                openWindowOnPillClick(task, state: state)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { swapping = false }
             }
         }
         #else
-        if task.id == DaydoroController.pillId {
-            DaydoroPill(task: task, state: state, swapping: $swapping) {
+        if task.id == CoucoudoroController.pillId {
+            CoucoudoroPill(task: task, state: state, swapping: $swapping) {
                 swapping = true
                 state.setFocus(task.id)
                 SoundEngine.shared.play("blip")
@@ -4329,6 +4391,7 @@ struct AgentPillsView: View {
                 swapping = true
                 state.setFocus(task.id)
                 SoundEngine.shared.play("blip")
+                openWindowOnPillClick(task, state: state)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { swapping = false }
             }
         }
@@ -4408,6 +4471,7 @@ struct AgentPill: View {
                                          : Color(hex: "#6B7079"))
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .padding(.horizontal, 34)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
                 .frame(maxWidth: .infinity)
@@ -4460,7 +4524,7 @@ struct MusicPill: View {
                 .stroke(Color(hex: task.color).opacity(isHovered ? 0.55 : 0.14), lineWidth: 1)
                 .allowsHitTesting(false)
 
-            // Mini Day at leading edge
+            // Mini Mochi at leading edge
             HStack(spacing: 0) {
                 MiniBotCanvasView(task: task, isDancing: isPlaying)
                     .frame(width: 22 / 0.6, height: 22 / 0.6)
@@ -4564,7 +4628,7 @@ struct MusicCardView: View {
                 .padding(.leading, 108)
                 .padding(.trailing, 36)
 
-                Text("Allow Day to control Music")
+                Text("Allow Coucou to control Music")
                     .font(.system(size: 11))
                     .foregroundColor(Color(hex: "#8E939C"))
                     .padding(.leading, 108)
@@ -4711,7 +4775,7 @@ struct WardrobeView: View {
             return h.displayName
         }
         // Fall back to current selection
-        let sel = state.DayOutfitSelection
+        let sel = state.mochiOutfitSelection
         if sel == .auto {
             let seasonal = Outfit.seasonal(for: Date(), calendar: .current)
             let name = seasonal == .none ? "None" : seasonal.displayName
@@ -4744,12 +4808,12 @@ struct WardrobeView: View {
                     ForEach(withAuto, id: \.rawValue) { outfit in
                         OutfitPillView(
                             outfit: outfit,
-                            isSelected: state.DayOutfitSelection == outfit,
+                            isSelected: state.mochiOutfitSelection == outfit,
                             isHovered: hoveredOutfit == outfit,
                             onHover: { h in
                                 hoveredOutfit = h ? outfit : nil
                                 if h {
-                                    // Preview on main Day
+                                    // Preview on main Mochi
                                     let preview: Outfit = outfit == .auto
                                         ? Outfit.seasonal(for: Date(), calendar: .current)
                                         : outfit
@@ -4759,8 +4823,8 @@ struct WardrobeView: View {
                                 }
                             },
                             onTap: {
-                                guard state.DayOutfitSelection != outfit else { return }
-                                state.DayOutfitSelection = outfit
+                                guard state.mochiOutfitSelection != outfit else { return }
+                                state.mochiOutfitSelection = outfit
                                 SoundEngine.shared.play("pop")
                                 NotificationCenter.default.post(name: .triggerEmote, object: BotEmote.proud)
                             },
@@ -4833,8 +4897,8 @@ private func drawOutfitIcon(context: GraphicsContext, size: CGSize, outfit: Outf
     case .auto:
         let iconR: CGFloat = 10.0
         let rx = iconR * 1.14, ry = iconR * 0.88
-        let mH = DayH(R: iconR, yaw: 0, pitch: 0)
-        let bodyPath = DayOutfitPath(rx, ry)
+        let mH = MochiH(R: iconR, yaw: 0, pitch: 0)
+        let bodyPath = mochiOutfitPath(rx, ry)
         let iconCY = cy + iconR * 0.62
 
         // Draw the seasonal outfit behind body
@@ -4900,11 +4964,11 @@ private func drawOutfitIcon(context: GraphicsContext, size: CGSize, outfit: Outf
         ctx.stroke(slash, with: .color(Color(hex: "#454850")), style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
 
     default:
-        // Small Day wearing the outfit
+        // Small Mochi wearing the outfit
         let iconR: CGFloat = 10.0
         let rx = iconR * 1.14, ry = iconR * 0.88
-        let mH = DayH(R: iconR, yaw: 0, pitch: 0)
-        let bodyPath = DayOutfitPath(rx, ry)
+        let mH = MochiH(R: iconR, yaw: 0, pitch: 0)
+        let bodyPath = mochiOutfitPath(rx, ry)
         let iconCY = cy + iconR * 0.62
 
         // Draw outfit behind
@@ -4967,7 +5031,9 @@ private func drawOutfitIcon(context: GraphicsContext, size: CGSize, outfit: Outf
 // MARK: - Card background
 
 struct CardBackground<Content: View>: View {
-    enum Wash { case red, green, pink, amber, cyan, indigo, soft }
+    enum Wash { case red, green, pink, amber, cyan, indigo, soft
+        /// Any colour (a Mochi's own, on its card)
+        case custom(Color) }
 
     let wash: Wash?
     let content: (() -> Content)?
@@ -4986,6 +5052,7 @@ struct CardBackground<Content: View>: View {
         case .cyan:   return Color(hex: "#22D3EE").opacity(0.38)
         case .indigo: return Color(hex: "#6366F1").opacity(0.5)
         case .soft:   return Color.white.opacity(0.08)
+        case .custom(let c): return c
         case nil:     return Color.clear
         }
     }

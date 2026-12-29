@@ -1,7 +1,7 @@
-package com.Day.android.app
+package com.coucou.android.app
 
 import android.content.Context
-import com.Day.android.core.TodayStorage
+import com.coucou.android.core.TodayStorage
 
 /** The day's count of finished tasks, in this app's private preferences. It stays on the phone: nothing sends it anywhere. */
 class TodayStore(context: Context) : TodayStorage {

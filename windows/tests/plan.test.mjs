@@ -227,22 +227,26 @@ test("the compact Claude pill needs compact mode, the switch and the relay", () 
   assert.equal(claudeCompactPillVisible(), false);
 });
 
-test("the Codex pill is disabled as other bots are removed", () => {
+test("the Codex pill needs only its switch, on the overview", () => {
   State.settings.showCodexPlanInNotch = true;
-  assert.equal(codexPillVisible(), false);
+  assert.equal(codexPillVisible(), true);
   State.view = "settings";
   assert.equal(codexPillVisible(), false);
 });
 
-test("an open card follows its pill, and Day wears that plan's colour", () => {
+test("an open card follows its pill, and Mochi wears that plan's colour", () => {
   State.settings.showPlanInNotch = true;
   State.settings.planRelayInstalled = true;
   State.showingPlanDetail = true;
   assert.equal(planCardOpen(), true);
   assert.equal(openPlanColor(), "#6B7079");
-  // The Codex card cannot be open as other bots are removed.
+  // The Codex card cannot be open without its pill.
   State.planDetailIsCodex = true;
   assert.equal(planCardOpen(), false);
+  State.settings.showCodexPlanInNotch = true;
+  assert.equal(planCardOpen(), true);
+  State.codexPlanUsage = { sevenDay: win(85, Date.now() / 1000 + 3600), updatedAt: Date.now() };
+  assert.equal(openPlanColor(), "#F4505E");
 });
 
 test("the plan card opens via compact island setting on the overview", () => {

@@ -1,6 +1,6 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.Texts
+import com.coucou.android.core.Texts
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test

@@ -9,7 +9,7 @@ private struct HubVisibleKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Whether the Day window is on screen: the Days rest (no frame drawn) while it is hidden,
+    /// Whether the Coucou window is on screen: the Mochis rest (no frame drawn) while it is hidden,
     /// minimized or covered.
     var hubVisible: Bool {
         get { self[HubVisibleKey.self] }
@@ -17,7 +17,7 @@ extension EnvironmentValues {
     }
 }
 
-/// Follows the Day window's occlusion, for `hubVisible`.
+/// Follows the Coucou window's occlusion, for `hubVisible`.
 @MainActor
 final class HubWindowState: ObservableObject {
     @Published private(set) var visible = true
@@ -42,10 +42,10 @@ final class HubWindowState: ObservableObject {
     }
 }
 
-// MARK: - A troupe of mini Days
+// MARK: - A troupe of mini Mochis
 
-/// One Day of a scene: its look, and whether it walks around.
-struct HubDaySpec: Hashable {
+/// One Mochi of a scene: its look, and whether it walks around.
+struct HubMochiSpec: Hashable {
     var color: String
     /// The drawing's width in points (the body is about two thirds of it).
     var size: CGFloat
@@ -55,13 +55,17 @@ struct HubDaySpec: Hashable {
     var roams = true
     /// Where it starts, from 0 (left of its area) to 1 (right).
     var start: CGFloat = 0.5
+    /// Draws its outfit (mini Mochis don't, except the Mochis agents).
+    var wearsOutfit = false
+    /// A Mochis agent's face accessory, worn with its hat
+    var accessory: Outfit = .none
 }
 
-/// The Days of a scene, moved frame by frame.
+/// The Mochis of a scene, moved frame by frame.
 @MainActor
-final class HubDayTroupe: ObservableObject {
+final class HubMochiTroupe: ObservableObject {
     @MainActor final class Walker {
-        let spec: HubDaySpec
+        let spec: HubMochiSpec
         let engine: BotEngine
         var x: CGFloat
         var target: CGFloat
@@ -70,12 +74,14 @@ final class HubDayTroupe: ObservableObject {
         var hop: CGFloat = 0
         var lastHello: Double = 0
 
-        init(spec: HubDaySpec) {
+        init(spec: HubMochiSpec) {
             self.spec = spec
             let e = BotEngine()
             e.isMini = true
+            e.miniWearsOutfit = spec.wearsOutfit
             e.bodyColor = cgColorFromHex(spec.color)
             if spec.outfit != .none { e.setOutfit(spec.outfit, animated: false) }
+            e.accessory = spec.accessory
             if spec.state != .idle { e.setState(spec.state, force: true) }
             engine = e
             x = spec.start
@@ -89,7 +95,7 @@ final class HubDayTroupe: ObservableObject {
     /// The part of the scene where they walk, from 0 to 1.
     var range: ClosedRange<CGFloat> = 0.05...0.95
 
-    init(cast: [HubDaySpec]) {
+    init(cast: [HubMochiSpec]) {
         walkers = cast.map { Walker(spec: $0) }
     }
 
@@ -99,7 +105,7 @@ final class HubDayTroupe: ObservableObject {
         let dt = CGFloat(min(0.05, max(0, now - last)))
         last = now
         for actor in walkers {
-            DayFrameClock.advance(actor.engine)
+            MochiFrameClock.advance(actor.engine)
             guard actor.spec.roams else { continue }
             if now < actor.restUntil {
                 actor.hop = max(0, actor.hop - dt * 4)
@@ -128,7 +134,7 @@ final class HubDayTroupe: ObservableObject {
         case 3:    actor.engine.doRoll(duration: 900, turns: 1)
         default:   break
         }
-        // Two Days meeting say hello.
+        // Two Mochis meeting say hello.
         for other in walkers where other !== actor && abs(other.x - actor.x) < 0.09 && now - actor.lastHello > 12 {
             actor.lastHello = now
             other.lastHello = now
@@ -138,7 +144,7 @@ final class HubDayTroupe: ObservableObject {
         }
     }
 
-    /// A click on a Day: it blushes and jumps.
+    /// A click on a Mochi: it blushes and jumps.
     func poke(at point: CGPoint, in size: CGSize) {
         let hit = walkers.min { distance(point, $0, size) < distance(point, $1, size) }
         guard let hit, distance(point, hit, size) < hit.spec.size * 0.6 else { return }
@@ -163,27 +169,42 @@ final class HubDayTroupe: ObservableObject {
             let w = actor.spec.size
             let cx = xPosition(actor, width: size.width)
             let lift = actor.spec.roams ? abs(sin(actor.hop)) * w * 0.07 : 0
-            // Its shadow on the floor (a scene, not a lone Day).
+            // Its shadow on the floor (a scene, not a lone Mochi).
             if size.height > w * 1.05 || walkers.count > 1 {
                 let shadow = CGRect(x: cx - w * 0.26, y: size.height - w * 0.12, width: w * 0.52, height: w * 0.09)
                 context.fill(Path(ellipseIn: shadow), with: .color(.black.opacity(0.28 - Double(lift / w))))
             }
             var c = context
             c.translateBy(x: cx - w / 2, y: size.height - w * 0.92 - lift)
-            actor.engine.draw(context: c, size: CGSize(width: w, height: w))
+            let box = CGSize(width: w, height: w)
+            let engine = actor.engine
+            if actor.spec.wearsOutfit && engine.outfit != .none {
+                // as in the notch: with an outfit on, the whole Mochi turns as one when it rolls
+                if engine.outfitPresence > 0.05 && abs(engine.roll) > 0.001 {
+                    let center = engine.bodyCenter(size: box)
+                    c.translateBy(x: center.x, y: center.y)
+                    c.rotate(by: .radians(engine.roll))
+                    c.translateBy(x: -center.x, y: -center.y)
+                }
+                engine.drawOutfitBehind(context: c, size: box)
+                engine.draw(context: c, size: box)
+                engine.drawOutfitFront(context: c, size: box)
+            } else {
+                engine.draw(context: c, size: box)
+            }
         }
     }
 }
 
-/// A strip where a few mini Days live: drawn in one canvas, at the display's rate while the
+/// A strip where a few mini Mochis live: drawn in one canvas, at the display's rate while the
 /// window shows, still otherwise. Click one to say hello.
-struct HubDayScene: View {
-    @StateObject private var troupe: HubDayTroupe
+struct HubMochiScene: View {
+    @StateObject private var troupe: HubMochiTroupe
     @Environment(\.hubVisible) private var visible
 
-    init(cast: [HubDaySpec], range: ClosedRange<CGFloat> = 0.05...0.95) {
+    init(cast: [HubMochiSpec], range: ClosedRange<CGFloat> = 0.05...0.95) {
         _troupe = StateObject(wrappedValue: {
-            let t = HubDayTroupe(cast: cast)
+            let t = HubMochiTroupe(cast: cast)
             t.range = range
             return t
         }())
@@ -205,32 +226,52 @@ struct HubDayScene: View {
     }
 }
 
-/// One Day that stays where it is (the logo, the empty pages).
-struct HubLiveDay: View {
+/// One Mochi that stays where it is (the logo, the empty pages).
+struct HubLiveMochi: View {
     var color = "#F5F6F8"
     /// Width of the body; the drawing around it is larger.
     var size: CGFloat = 28
     var state: BotState = .idle
     var outfit: Outfit = .none
+    /// Draws the outfit (the Mochis agents); elsewhere a mini Mochi stays bare.
+    var wearsOutfit = false
+    /// A Mochis agent's face accessory, worn with its hat
+    var accessory: Outfit = .none
 
     var body: some View {
-        HubDayScene(cast: [HubDaySpec(color: color, size: size / 0.68, outfit: outfit, state: state, roams: false)])
-            .frame(width: size / 0.68, height: size / 0.68)
+        let w = size / 0.68
+        let dressed = wearsOutfit && outfit != .none
+        // room above the head for a hat; the Mochi stays where it was
+        let h = dressed ? w * 1.5 : w
+        HubMochiScene(cast: [HubMochiSpec(color: color, size: w, outfit: outfit, state: state, roams: false,
+                                          wearsOutfit: wearsOutfit, accessory: accessory)])
+            // the scene keeps its cast, so a new colour, outfit or state makes a new scene
+            .id("\(color)|\(outfit.rawValue)|\(accessory.rawValue)|\(state.rawValue)")
+            .frame(width: w, height: h)
+            .offset(y: -(h - w) / 2)
             .frame(width: size, height: size * 0.75)
+    }
+}
+
+extension HubLiveMochi {
+    /// A Mochis agent, dressed as brain keeps its outfit ("captainHat+sunglasses").
+    init(color: String, size: CGFloat, state: BotState = .idle, look: String) {
+        let parts = Outfit.mochiParts(look)
+        self.init(color: color, size: size, state: state, outfit: parts.head, wearsOutfit: true, accessory: parts.face)
     }
 }
 
 // MARK: - The top of each page
 
-/// A page's colour and its Days.
+/// A page's colour and its Mochis.
 struct HubHeroTheme {
     var color: Color
-    var cast: [HubDaySpec]
+    var cast: [HubMochiSpec]
 
     static func of(_ page: HubPage) -> HubHeroTheme {
         func m(_ color: String, _ size: CGFloat, _ start: CGFloat, outfit: Outfit = .none,
-               state: BotState = .idle, roams: Bool = true) -> HubDaySpec {
-            HubDaySpec(color: color, size: size, outfit: outfit, state: state, roams: roams, start: start)
+               state: BotState = .idle, roams: Bool = true) -> HubMochiSpec {
+            HubMochiSpec(color: color, size: size, outfit: outfit, state: state, roams: roams, start: start)
         }
         switch page {
         case .dictation:
@@ -243,10 +284,27 @@ struct HubHeroTheme {
             return .init(color: Color(hex: "#A78BFA"), cast: [m("#A78BFA", 60, 0.2, outfit: .roundGlasses), m("#F5F6F8", 48, 0.8, outfit: .beanie)])
         case .snippets:
             return .init(color: Color(hex: "#F7B32B"), cast: [m("#F7B32B", 56, 0.15, state: .working), m("#FB923C", 46, 0.6), m("#F5F6F8", 40, 0.95)])
+        case .captures:
+            return .init(color: Color(hex: "#22D3EE"), cast: [m("#22D3EE", 58, 0.2, outfit: .sunglasses), m("#F5F6F8", 46, 0.7, state: .working), m("#FB923C", 40, 1)])
+        case .clips:
+            return .init(color: Color(hex: "#F7B32B"), cast: [m("#F7B32B", 58, 0.2, outfit: .roundGlasses), m("#F5F6F8", 46, 0.7), m("#A78BFA", 40, 1, outfit: .beanie)])
         case .styles:
             return .init(color: Color(hex: "#F472B6"), cast: [m("#F472B6", 60, 0.25, outfit: .sunglasses), m("#F5F6F8", 48, 0.7, outfit: .bow), m("#22D3EE", 42, 1, outfit: .partyHat)])
         case .settings:
             return .init(color: Color(hex: "#8E939C"), cast: [m("#F5F6F8", 56, 0.3), m("#8E939C", 46, 0.95, state: .sleeping, roams: false)])
+        case .app:
+            return .init(color: Color(hex: "#8E939C"), cast: [m("#F5F6F8", 56, 0.3, outfit: .roundGlasses), m("#FB923C", 44, 0.85)])
+        case .privacy:
+            return .init(color: Color(hex: "#34D399"), cast: [m("#34D399", 56, 0.25, outfit: .sunglasses), m("#F5F6F8", 44, 0.8, state: .sleeping, roams: false)])
+        case .devices:
+            return .init(color: Color(hex: "#60A5FA"), cast: [m("#60A5FA", 54, 0.2), m("#F5F6F8", 46, 0.65, outfit: .beanie), m("#34D399", 38, 1)])
+        case .notetakerSettings:
+            return .init(color: Color(hex: "#3B9EFF"), cast: [m("#3B9EFF", 56, 0.2, outfit: .roundGlasses), m("#F5F6F8", 46, 0.8)])
+        case .agentClaude, .agentCodex, .agentGemini, .agentAntigravity, .agentCopilot,
+             .agentMuse, .agentOpenCode, .agentAmp, .agentHermes:
+            // the agent's own Mochi, at work, with a white one watching
+            let c = page.agentColor ?? "#3B9EFF"
+            return .init(color: Color(hex: c), cast: [m(c, 58, 0.2, state: .working, roams: false), m("#F5F6F8", 44, 0.8)])
         case .general:
             return .init(color: Color(hex: "#8E939C"), cast: [m("#F5F6F8", 60, 0.4, outfit: .scarf), m("#FB923C", 46, 0.85)])
         case .pills:
@@ -272,11 +330,79 @@ struct HubHeroTheme {
             return .init(color: Color(hex: "#FF453A"), cast: [m("#FF453A", 54, 0.25, outfit: .sunglasses), m("#F5F6F8", 44, 0.8, state: .sleeping, roams: false)])
         case .mailVIP:
             return .init(color: Color(hex: "#F5A524"), cast: [m("#F5A524", 60, 0.3, outfit: .crown), m("#2F8CFF", 46, 0.85)])
+        case .memorySearch:
+            return .init(color: Color(hex: "#22D3EE"), cast: [
+                m("#22D3EE", 60, 0.2, state: .thinking, roams: false),
+                m("#3B9EFF", 50, 0.6, outfit: .roundGlasses),
+                m("#A78BFA", 42, 0.95)
+            ])
+        case .memoryGraph:
+            return .init(color: Color(hex: "#22D3EE"), cast: [
+                m("#22D3EE", 56, 0.15),
+                m("#FB923C", 46, 0.5, outfit: .crown),
+                m("#34D399", 44, 0.9)
+            ])
+        case .memoryRecurrences:
+            return .init(color: Color(hex: "#22D3EE"), cast: [
+                m("#22D3EE", 54, 0.3, state: .thinking, roams: false),
+                m("#F7B32B", 44, 0.75),
+                m("#F5F6F8", 40, 1, outfit: .beanie)
+            ])
+        case .mochisResults:
+            return .init(color: Color(hex: "#A78BFA"), cast: [
+                m("#A78BFA", 56, 0.25, outfit: .roundGlasses, state: .thinking, roams: false),
+                m("#22D3EE", 46, 0.7),
+                m("#F5F6F8", 40, 1, outfit: .scarf)
+            ])
+        case .mochisCloud:
+            return .init(color: Color(hex: "#60A5FA"), cast: [
+                m("#60A5FA", 58, 0.25, outfit: .roundGlasses, state: .working),
+                m("#F5F6F8", 46, 0.65, state: .sleeping, roams: false),
+                m("#22D3EE", 40, 1)
+            ])
+        case .mochisTelegram:
+            return .init(color: Color(hex: "#2AABEE"), cast: [
+                m("#2AABEE", 58, 0.2, outfit: .captainHat, state: .working),
+                m("#F5F6F8", 46, 0.6),
+                m("#F7B32B", 40, 0.95, outfit: .beanie)
+            ])
+        case .mochisTeam:
+            return .init(color: Color(hex: "#A78BFA"), cast: [
+                m("#22D3EE", 58, 0.2, outfit: .roundGlasses, state: .working),
+                m("#F472B6", 48, 0.55, outfit: .bow),
+                m("#F7B32B", 44, 0.85, outfit: .beanie),
+                m("#34D399", 40, 1, state: .sleeping, roams: false)
+            ])
+        case .memoryUsage:
+            return .init(color: Color(hex: "#22D3EE"), cast: [
+                m("#22D3EE", 56, 0.2, state: .working),
+                m("#34D399", 46, 0.6, outfit: .roundGlasses),
+                m("#F7B32B", 40, 0.95)
+            ])
+        case .crew:
+            return .init(color: Color(hex: "#F472B6"), cast: [
+                m("#FF7A1A", 58, 0.15, outfit: .crown, state: .working),
+                m("#3B9EFF", 48, 0.4, outfit: .partyHat),
+                m("#34D399", 46, 0.62, outfit: .captainHat),
+                m("#F472B6", 44, 0.85, outfit: .bow),
+                m("#FACC15", 40, 1, outfit: .headset)
+            ])
+        case .plans:
+            return .init(color: Color(hex: "#A78BFA"), cast: [
+                m("#60A5FA", 56, 0.2, outfit: .crown, state: .working),
+                m("#F472B6", 46, 0.6, outfit: .captainHat),
+                m("#34D399", 40, 0.9)
+            ])
+        case .memorySettings:
+            return .init(color: Color(hex: "#22D3EE"), cast: [
+                m("#22D3EE", 58, 0.25, outfit: .roundGlasses),
+                m("#8E939C", 46, 0.8, state: .sleeping, roams: false)
+            ])
         }
     }
 }
 
-/// The top of a page: a coloured band with the title, a line, an action, and the page's Days
+/// The top of a page: a coloured band with the title, a line, an action, and the page's Mochis
 /// walking on its floor.
 struct HubHero<Trailing: View>: View {
     let page: HubPage
@@ -291,7 +417,7 @@ struct HubHero<Trailing: View>: View {
         ZStack(alignment: .bottomTrailing) {
             HubHeroBackdrop(color: theme.color, light: light)
                 .allowsHitTesting(false)
-            HubDayScene(cast: theme.cast, range: 0...1)
+            HubMochiScene(cast: theme.cast, range: 0...1)
                 .id(page)
                 .frame(width: compact ? 280 : 340, height: compact ? 92 : 128)
                 .padding(.trailing, 18)
@@ -301,6 +427,9 @@ struct HubHero<Trailing: View>: View {
                     Text(title)
                         .font(.system(size: compact ? 24 : 30, weight: .bold))
                         .tracking(-0.6)
+                        // a narrow window must never break the title letter by letter
+                        .lineLimit(1)
+                        .fixedSize()
                     if let subtitle {
                         Text(subtitle)
                             .font(.system(size: 14))
@@ -499,7 +628,7 @@ struct HubGlowCard<Content: View>: View {
     }
 }
 
-/// An empty page: a Day asleep, and a line.
+/// An empty page: a Mochi asleep, and a line.
 struct HubEmptyState: View {
     let text: String
     var state: BotState = .sleeping
@@ -507,7 +636,7 @@ struct HubEmptyState: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HubLiveDay(color: color, size: 54, state: state)
+            HubLiveMochi(color: color, size: 54, state: state)
                 .frame(height: 54)
             Text(text)
                 .font(.system(size: 13.5))

@@ -3,7 +3,7 @@
 // WhatsAppViews.swift (status labels, the time since). Rust only ever sends codes; the words are
 // chosen here, in the user's language. Nothing of a message is stored by the page either.
 
-import { N_, t } from "../i18n/i18n";
+import { N_, dayMonth, language, t } from "../i18n/i18n";
 
 export const WHATSAPP_ID = "integration_whatsapp";
 /** WhatsApp's own green: the pill keeps it whatever, like the brand. */
@@ -178,6 +178,14 @@ export function timeAgo(ms: number, now = Date.now()): string {
   return `${Math.floor(diff / 86400)}d`;
 }
 
+/** Under a message in the conversation, as WhatsApp writes it: the hour today, the day and the hour before. */
+export function messageTime(ms: number, now = Date.now()): string {
+  const when = new Date(ms);
+  const time = when.toLocaleTimeString(language(), { hour: "2-digit", minute: "2-digit" });
+  if (when.toDateString() === new Date(now).toDateString()) return time;
+  return `${dayMonth(when.getMonth(), when.getDate())} ${time}`;
+}
+
 /** WhatsAppStatus.label. */
 export function linkLabel(link: WaLink): string {
   switch (link.state) {
@@ -269,7 +277,7 @@ export function webhookLine(w: WaWebhook): string {
   switch (w.state) {
     case "registered": return t("Live: new messages arrive at once.");
     case "portBusy": return t("Port {port} is taken: pick another one. Checking every 20 s meanwhile.", { port: w.port });
-    case "refused": return t("The gateway refused Day’s address ({detail}). Checking every 20 s instead.", { detail: w.detail });
+    case "refused": return t("The gateway refused Coucou’s address ({detail}). Checking every 20 s instead.", { detail: w.detail });
     default: return t("Checking for new messages every 20 s.");
   }
 }

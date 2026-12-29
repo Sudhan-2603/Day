@@ -29,8 +29,8 @@ final class AppState: ObservableObject {
     // Bot drag-attach state (hides original bot while ghost follows cursor)
     @Published var isDraggingBot: Bool = false
 
-    // Desktop Day: true while Day lives on the desktop instead of the notch
-    @Published var DayOnDesktop: Bool = false
+    // Desktop Mochi: true while Mochi lives on the desktop instead of the notch
+    @Published var mochiOnDesktop: Bool = false
 
     // Mouse tracking
     var mousePosition: CGPoint = .zero
@@ -57,6 +57,8 @@ final class AppState: ObservableObject {
     @Published var fileDragOver: Bool = false
     /// The session a file is dragged over in the island (its task id): dropped, it goes into that session's prompt.
     @Published var dropSessionTarget: String? = nil
+    /// A file is dragged over the AirDrop tile of the drop card: dropped there, it goes straight to AirDrop.
+    @Published var dropOnAirDrop = false
 
     // Sound enabled — persisted
     @Published var soundEnabled: Bool = true {
@@ -71,11 +73,11 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(recapHideProjects, forKey: "recapHideProjects") }
     }
 
-    // Day outfit selection — persisted
-    @Published var DayOutfitSelection: Outfit = .auto {
-        didSet { Outfit.stored = DayOutfitSelection }
+    // Mochi outfit selection — persisted
+    @Published var mochiOutfitSelection: Outfit = .auto {
+        didSet { Outfit.stored = mochiOutfitSelection }
     }
-    // A colour of the user's own for each pill's Day (pill id → "#RRGGBB") — persisted.
+    // A colour of the user's own for each pill's Mochi (pill id → "#RRGGBB") — persisted.
     // Empty means the catalog's colours. PillDefinition.color reads the stored value, so
     // what is built from the catalog follows on its own; the tasks already on the island
     // hold a copy of their colour and are repainted here.
@@ -93,19 +95,34 @@ final class AppState: ObservableObject {
             if changed { tasks = repainted }
         }
     }
-    /// Picks a colour for a pill's Day; nil, or the pill's own catalog colour, goes back to the default.
+    /// An outfit of the user's own for each pill's Mochi (pill id → outfit) — persisted.
+    /// Empty means bare, as before.
+    @Published var pillOutfits: [String: Outfit] = [:] {
+        didSet { PillOutfits.stored = pillOutfits }
+    }
+    /// Dresses a pill's Mochi; .none takes the outfit off.
+    func setPillOutfit(_ id: String, _ outfit: Outfit) {
+        var next = pillOutfits
+        if outfit == .none || outfit == .auto { next.removeValue(forKey: id) } else { next[id] = outfit }
+        pillOutfits = next
+    }
+    /// What a pill's Mochi wears (a session's own pill wears its client's).
+    func pillOutfit(for id: String) -> Outfit {
+        pillOutfits[PillCatalog.basePillId(id)] ?? .none
+    }
+    /// Picks a colour for a pill's Mochi; nil, or the pill's own catalog colour, goes back to the default.
     func setPillColor(_ id: String, _ hex: String?) {
         guard let def = PillCatalog.definition(for: id) else { return }
         pillColors = PillColors.picking(hex, for: id, catalogColor: def.defaultColor, in: pillColors)
     }
     // Transient: outfit preview while hovering in wardrobe (overrides resolvedOutfit in BotCanvasView)
     var wardrobePreviewOutfit: Outfit? = nil
-    // Per-day seasonal cache — read on every Day frame: valid until the next midnight,
+    // Per-day seasonal cache — read on every Mochi frame: valid until the next midnight,
     // so a frame costs one date comparison instead of calendar math.
     private var _seasonalCache: (validUntil: Date, outfit: Outfit)?
     var resolvedOutfit: Outfit {
         if let preview = wardrobePreviewOutfit { return preview }
-        guard DayOutfitSelection == .auto else { return DayOutfitSelection }
+        guard mochiOutfitSelection == .auto else { return mochiOutfitSelection }
         let now = Date()
         if let c = _seasonalCache, now < c.validUntil { return c.outfit }
         let cal = Calendar.current
@@ -330,6 +347,10 @@ final class AppState: ObservableObject {
     @Published var openOnHover: Bool = false {
         didSet { UserDefaults.standard.set(openOnHover, forKey: "openOnHover") }
     }
+    /// A click on an agent's pill brings its terminal or app forward too — persisted, off by default.
+    @Published var clickOpensWindow: Bool = false {
+        didSet { UserDefaults.standard.set(clickOpensWindow, forKey: "clickOpensWindow") }
+    }
     /// A pill other than the one shown finishes or fails: show its card for a moment (#683).
     @Published var alertsFromAllPills: Bool = false {
         didSet { UserDefaults.standard.set(alertsFromAllPills, forKey: "alertsFromAllPills") }
@@ -359,11 +380,11 @@ final class AppState: ObservableObject {
         didSet { UserDefaults.standard.set(Int(hotkeyCode), forKey: "hotkeyCode") }
     }
 
-    /// Two Days swapping places in a corner (CornerArcView draws both): the main one hides.
+    /// Two Mochis swapping places in a corner (CornerArcView draws both): the main one hides.
     @Published var cornerSwapping = false
     /// The pointer on the compact tile in a corner: the other pills come out of it (CornerBubbles).
     @Published var cornerPeek = false
-    /// One of them clicked: once open, the island swaps it with Day (CornerArcView).
+    /// One of them clicked: once open, the island swaps it with Mochi (CornerArcView).
     @Published var cornerPendingSwap: String? = nil
 
     /// Where the island lives on its screen: the notch, or a corner (IslandPlacement) — persisted.
@@ -508,10 +529,10 @@ final class AppState: ObservableObject {
 
     // Voice command result (shown in VoiceResultView for ~2 s, then cleared by IWC)
     @Published var voiceResult: VoiceActionResult? = nil
-    /// True from "OK Day" until Day has finished answering (island stays compact).
-    /// Drives Day's single attentive pose for the whole exchange.
+    /// True from "OK Coucou" until Coucou has finished answering (island stays compact).
+    /// Drives Mochi's single attentive pose for the whole exchange.
     @Published var voiceActive = false
-    /// Listening / thinking / speaking — drives per-frame Day animations.
+    /// Listening / thinking / speaking — drives per-frame Mochi animations.
     /// Set by IslandWindowController; read by BotCanvasView each display frame.
     @Published var voiceSubState: BotVoiceSubState = .none
     #endif
@@ -574,8 +595,9 @@ final class AppState: ObservableObject {
 
         if let v = ud.object(forKey: "soundEnabled") as? Bool   { soundEnabled = v }
         if let v = ud.object(forKey: "soundVolume")  as? Double { soundVolume  = v }
-        DayOutfitSelection = Outfit.stored
+        mochiOutfitSelection = Outfit.stored
         pillColors = PillColors.stored
+        pillOutfits = PillOutfits.stored
         if let v = ud.string(forKey: "claudeModel"),
            !v.trimmingCharacters(in: .whitespaces).isEmpty { claudeModel = v }
         if let v = ud.string(forKey: "chatProvider"), let p = ChatProvider(rawValue: v) { chatProvider = p }
@@ -590,6 +612,7 @@ final class AppState: ObservableObject {
         if let v = ud.string(forKey: "lmstudioServerURL"), !v.isEmpty { lmstudioServerURL = v }
         // Migrate old 60s default → 15s
         if let v = ud.object(forKey: "openOnHover") as? Bool { openOnHover = v }
+        if let v = ud.object(forKey: "clickOpensWindow") as? Bool { clickOpensWindow = v }
         if let v = ud.object(forKey: "alertsFromAllPills") as? Bool { alertsFromAllPills = v }
         if let v = ud.object(forKey: "autoCloseInterval") as? Double {
             autoCloseInterval = (v == 60) ? 15 : v
@@ -611,7 +634,7 @@ final class AppState: ObservableObject {
         if let d = ud.data(forKey: "activeIntegrations"),
            let a = try? JSONDecoder().decode([String].self, from: d) { activeIntegrations = Set(a) }
         if let v = ud.string(forKey: "mainPill"), !v.isEmpty,
-           PillCatalog.available.contains(where: { $0.id == v && $0.category == .workspace && !$0.comingSoon }) {
+           PillCatalog.available.contains(where: { $0.id == v && $0.canBeMain }) {
             mainPillId = v
         }
         if let d = ud.data(forKey: "claudePlanUsage"),
@@ -741,7 +764,7 @@ final class AppState: ObservableObject {
         let catalogIds = Set(catalog.map { $0.id })
         activeIntegrations = activeIntegrations.filter { catalogIds.contains($0) }
         // Validate mainPillId: must be a non-comingSoon workspace pill in the catalog
-        if !PillCatalog.available.contains(where: { $0.id == mainPillId && $0.category == .workspace && !$0.comingSoon }) {
+        if !PillCatalog.available.contains(where: { $0.id == mainPillId && $0.canBeMain }) {
             mainPillId = PillCatalog.defaultMainPillId
         }
         // mainPillId must never be in activeIntegrations (migration + invariant)
@@ -770,7 +793,7 @@ final class AppState: ObservableObject {
     /// Switch the always-on workspace pill. Mirrors what the Settings Picker does.
     func setMainPill(_ id: String) {
         guard PillCatalog.available.contains(where: {
-            $0.id == id && $0.category == .workspace && !$0.comingSoon
+            $0.id == id && $0.canBeMain
         }) else { return }
         mainPillId = id
         activeIntegrations.remove(id)
@@ -832,11 +855,6 @@ struct VoiceMailDraft: Equatable {
     var to: String
     var subject: String
     var body: String
-}
-
-struct DroppedFile {
-    var url: URL
-    var name: String
 }
 
 struct SearchResult {

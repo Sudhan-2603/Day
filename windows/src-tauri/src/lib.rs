@@ -1,9 +1,11 @@
-// Day for Windows — app wiring and the commands the island calls.
+// Coucou for Windows — app wiring and the commands the island calls.
 
 mod agent_hooks;
 mod agents;
 mod agy_approvals;
 mod agy_rules;
+mod brain;
+mod clips;
 mod chat;
 mod claude;
 mod claude_code;
@@ -27,6 +29,7 @@ mod log;
 mod mail;
 mod net;
 mod notes;
+mod phone_memory;
 mod openai_compat;
 mod phone_link;
 mod pipe;
@@ -44,6 +47,7 @@ mod spotify;
 mod tray;
 mod update;
 mod voice;
+mod yandex_music;
 #[cfg(windows)]
 mod webview_drop;
 mod webview_memory;
@@ -79,6 +83,8 @@ pub struct BootInfo {
     /// False where the OS has no global cursor (Wayland): the page then reports
     /// the cursor from its own mouse events.
     cursor_poll: bool,
+    /// GNOME's top panel height (logical px), 0 elsewhere: see island::top_panel.
+    top_panel: f64,
 }
 
 #[tauri::command]
@@ -89,12 +95,14 @@ fn boot(app: AppHandle, shared: State<Shared>) -> BootInfo {
     settings.hooks_installed = hooks_status.installed;
     settings.plan_relay_installed = hooks_status.plan_relay_installed;
     let screen = island::screen_info(&app, &settings.screen);
+    let top_panel = island::top_panel(&app, &settings.screen);
     BootInfo {
         settings,
         screen,
         version: env!("CARGO_PKG_VERSION").to_string(),
         hook_path: settings::hook_exe_path().to_string_lossy().to_string(),
         cursor_poll: platform::CURSOR_POLL,
+        top_panel,
     }
 }
 
@@ -105,17 +113,20 @@ fn save_settings(app: AppHandle, shared: State<Shared>, settings: Settings) {
         let screen_changed = current.screen != settings.screen;
         let autostart_changed = current.autostart != settings.autostart;
         let shortcuts_changed = current.shortcuts != settings.shortcuts;
-        // Where Day sits on the desktop is desktop.rs's to say, not a webview's.
+        // Where Mochi sits on the desktop is desktop.rs's to say, not a webview's.
         let mut settings = settings.clone();
-        settings.desktop_Day = current.desktop_Day.clone();
+        settings.desktop_mochi = current.desktop_mochi.clone();
         // Same for the phone link: only its own commands turn it on or off.
         settings.phone_link = current.phone_link;
+        settings.brain_wake = current.brain_wake;
         settings.phone_chat = current.phone_chat;
         settings.phone_details = current.phone_details;
         settings.phone_answers = current.phone_answers;
         settings.phone_diffs = current.phone_diffs;
         settings.phone_usage = current.phone_usage;
         settings.phone_recap = current.phone_recap;
+        settings.phone_launch = current.phone_launch;
+        settings.phone_memory = current.phone_memory;
         settings.phone_services = current.phone_services.clone();
         settings.phone_relay = current.phone_relay;
         settings.phone_relay_url = current.phone_relay_url.clone();
@@ -132,7 +143,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, settings: Settings) {
         let manager = app.autolaunch();
         let result = if settings.autostart { manager.enable() } else { manager.disable() };
         if let Err(err) = result {
-            eprintln!("[Day] autostart: {err}");
+            eprintln!("[coucou] autostart: {err}");
         }
     }
     if screen_changed {
@@ -143,6 +154,7 @@ fn save_settings(app: AppHandle, shared: State<Shared>, settings: Settings) {
     integrations::settings_saved(&app, &settings.active_integrations);
     spotify::sync(&app, &settings.active_integrations);
     whatsapp::sync(&settings.active_integrations);
+    yandex_music::sync(&app, &settings.active_integrations);
     if shortcuts_changed {
         shortcuts::apply(&app, &settings.shortcuts);
     }
@@ -167,8 +179,32 @@ fn set_system_languages(app: AppHandle, languages: Vec<String>) {
 fn language_changed(app: &AppHandle) {
     tray::retitle(app);
     if let Some(window) = app.get_webview_window(HUB_LABEL) {
-        let _ = window.set_title("Day");
+        let _ = window.set_title("Coucou");
     }
+}
+
+/// Hidden island → shrink the window to the invisible wake strip and park the
+/// cursor poll; anything else → full panel and 60 Hz polling.
+#[tauri::command]
+fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool, width: Option<f64>, height: Option<f64>) {
+    let pref = shared.settings.lock().unwrap().screen.clone();
+    shared.gate.collapsed.store(collapsed, Ordering::Relaxed);
+    // An older page sends no size: the wake strip, as before.
+    let size = island::clamp_collapsed((width.unwrap_or(island::STRIP_W), height.unwrap_or(island::STRIP_H)));
+    *shared.gate.collapsed_size.lock().unwrap() = size;
+    // The poll stops first: a tick of it after this could make the closed
+    // island click-through again (see spawn_cursor_poll).
+    if collapsed {
+        shared.gate.set_active(false);
+    }
+    island::apply_geometry(&app, &pref, collapsed.then_some(size));
+    if let Some(win) = island::window(&app) {
+        webview_memory::set_low(&win, collapsed);
+    }
+    // The closed island must always take the mouse, and a resize invalidates the flag.
+    island::refresh_click_through(&app, &shared.gate);
+    shared.gate.set_active(!collapsed);
+    platform::set_pointer_watch(!collapsed);
 }
 
 /// Read the native operating system clipboard without triggering browser permissions.
@@ -189,17 +225,22 @@ pub struct RealSystemInfo {
 /// Query actual system network, battery, and workstation info.
 #[tauri::command]
 fn get_system_info() -> RealSystemInfo {
-    let computer_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into());
+    let computer_name = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .or_else(|_| std::fs::read_to_string("/etc/hostname").map(|s| s.trim().to_string()))
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| if cfg!(windows) { "Windows PC".into() } else { "Linux PC".into() });
     let mut network_name = "Local Network".to_string();
-    let mut network_type = "WiFi".to_string();
-    let mut online = false;
+    let mut network_type = if cfg!(windows) { "WiFi".to_string() } else { "Network".to_string() };
+    let mut online = !cfg!(windows);
     let mut battery_level = None;
 
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let script = r#"[PSCustomObject]@{ name = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); alias = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty InterfaceAlias -First 1); conn = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv4Connectivity -First 1); battery = (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -ExpandProperty EstimatedChargeRemaining -First 1) } | ConvertTo-Json -Compress"#;
+        let script = r#"[PSCustomObject]@{ name = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); alias = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty InterfaceAlias -First 1); conn = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv4Connectivity -First 1); conn6 = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv6Connectivity -First 1); battery = (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -ExpandProperty EstimatedChargeRemaining -First 1) } | ConvertTo-Json -Compress"#;
         if let Ok(output) = std::process::Command::new("powershell")
             .args(&["-NoProfile", "-Command", script])
             .creation_flags(CREATE_NO_WINDOW)
@@ -208,34 +249,60 @@ fn get_system_info() -> RealSystemInfo {
             if output.status.success() {
                 let text = String::from_utf8_lossy(&output.stdout);
                 if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {
-                    if let Some(n) = v.get("name").and_then(|x| x.as_str()) {
-                        if !n.is_empty() {
-                            network_name = n.to_string();
+                    if let Some(n) = v.get("name").and_then(|x| x.as_str()).filter(|s| !s.is_empty()) {
+                        network_name = n.to_string();
+                    }
+                    if let Some(a) = v.get("alias").and_then(|x| x.as_str()).filter(|s| !s.is_empty()) {
+                        network_type = a.to_string();
+                    }
+                    let v4_ok = v.get("conn").and_then(|x| x.as_i64()) == Some(4);
+                    let v6_ok = v.get("conn6").and_then(|x| x.as_i64()) == Some(4);
+                    online = v4_ok || v6_ok;
+                    battery_level = v.get("battery").and_then(|x| x.as_i64());
+                }
+            } else {
+                online = true;
+            }
+        } else {
+            online = true;
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(entries) = std::fs::read_dir("/sys/class/net") {
+            let mut found_up = false;
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name == "lo" {
+                    continue;
+                }
+                let state = std::fs::read_to_string(entry.path().join("operstate")).unwrap_or_default();
+                if state.trim() == "up" {
+                    network_name = name.clone();
+                    network_type = if name.starts_with("wl") { "Wi-Fi".to_string() } else { "Ethernet".to_string() };
+                    found_up = true;
+                    break;
+                }
+            }
+            online = found_up;
+        }
+        if let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") {
+            for entry in entries.flatten() {
+                let kind = std::fs::read_to_string(entry.path().join("type")).unwrap_or_default();
+                if kind.trim() == "Battery" {
+                    if let Ok(cap) = std::fs::read_to_string(entry.path().join("capacity")) {
+                        if let Ok(level) = cap.trim().parse::<i64>() {
+                            battery_level = Some(level);
+                            break;
                         }
-                    }
-                    if let Some(a) = v.get("alias").and_then(|x| x.as_str()) {
-                        if !a.is_empty() {
-                            network_type = a.to_string();
-                        }
-                    }
-                    if let Some(c) = v.get("conn").and_then(|x| x.as_i64()) {
-                        online = c == 4;
-                    }
-                    if let Some(b) = v.get("battery").and_then(|x| x.as_i64()) {
-                        battery_level = Some(b);
                     }
                 }
             }
         }
     }
 
-    RealSystemInfo {
-        network_name,
-        network_type,
-        online,
-        battery_level,
-        computer_name,
-    }
+    RealSystemInfo { network_name, network_type, online, battery_level, computer_name }
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -252,16 +319,16 @@ pub struct SystemMetrics {
     pub network_tx_mb: f64,
 }
 
-/// Query real-time system performance telemetry (CPU, RAM, Storage, GPU, Network).
+/// Query system performance telemetry (CPU, RAM, Storage, GPU, Network).
 #[tauri::command]
 fn get_system_metrics() -> SystemMetrics {
-    let mut cpu_percent = 15;
-    let mut ram_used_gb = 8.0;
-    let mut ram_total_gb = 16.0;
-    let mut ram_percent = 50;
-    let mut storage_used_gb = 180.0;
-    let mut storage_total_gb = 256.0;
-    let mut storage_percent = 70;
+    let mut cpu_percent = 0;
+    let mut ram_used_gb = 0.0;
+    let mut ram_total_gb = 0.0;
+    let mut ram_percent = 0;
+    let mut storage_used_gb = 0.0;
+    let mut storage_total_gb = 0.0;
+    let mut storage_percent = 0;
     let mut gpu_name = "Integrated GPU".to_string();
     let mut network_rx_mb = 0.0;
     let mut network_tx_mb = 0.0;
@@ -270,7 +337,7 @@ fn get_system_metrics() -> SystemMetrics {
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let script = r#"$os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; $totRam = if ($os) { [math]::Round($os.TotalVisibleMemorySize / 1MB, 1) } else { 16.0 }; $freeRam = if ($os) { [math]::Round($os.FreePhysicalMemory / 1MB, 1) } else { 8.0 }; $usedRam = [math]::Round($totRam - $freeRam, 1); $ramPct = [math]::Round(($usedRam / [math]::Max($totRam, 1)) * 100); $cpu = (Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Measure-Object -Property LoadPercentage -Average).Average; if ($null -eq $cpu) { $cpu = 15 }; $d = Get-PSDrive C -ErrorAction SilentlyContinue; $dUsed = if ($d) { [math]::Round($d.Used/1GB, 1) } else { 100.0 }; $dFree = if ($d) { [math]::Round($d.Free/1GB, 1) } else { 50.0 }; $dTot = [math]::Round($dUsed + $dFree, 1); $dPct = [math]::Round(($dUsed / [math]::Max($dTot, 1)) * 100); $gpu = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); if (!$gpu) { $gpu = "Graphics Adapter" }; $stats = Get-NetAdapterStatistics -ErrorAction SilentlyContinue; $rx = if ($stats) { ($stats | Measure-Object -Property ReceivedBytes -Sum).Sum } else { 0 }; $tx = if ($stats) { ($stats | Measure-Object -Property SentBytes -Sum).Sum } else { 0 }; [PSCustomObject]@{ cpu_percent = [int]$cpu; ram_used_gb = [double]$usedRam; ram_total_gb = [double]$totRam; ram_percent = [int]$ramPct; storage_used_gb = [double]$dUsed; storage_total_gb = [double]$dTot; storage_percent = [int]$dPct; gpu_name = [string]$gpu; network_rx_mb = [double][math]::Round($rx / 1MB, 1); network_tx_mb = [double][math]::Round($tx / 1MB, 1) } | ConvertTo-Json -Compress"#;
+        let script = r#"$os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; $totRam = if ($os) { [math]::Round($os.TotalVisibleMemorySize / 1MB, 1) } else { 0 }; $freeRam = if ($os) { [math]::Round($os.FreePhysicalMemory / 1MB, 1) } else { 0 }; $usedRam = [math]::Round($totRam - $freeRam, 1); $ramPct = if ($totRam -gt 0) { [math]::Round(($usedRam / $totRam) * 100) } else { 0 }; $cpu = (Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Measure-Object -Property LoadPercentage -Average).Average; if ($null -eq $cpu) { $cpu = 0 }; $d = Get-PSDrive C -ErrorAction SilentlyContinue; $dUsed = if ($d) { [math]::Round($d.Used/1GB, 1) } else { 0 }; $dFree = if ($d) { [math]::Round($d.Free/1GB, 1) } else { 0 }; $dTot = [math]::Round($dUsed + $dFree, 1); $dPct = if ($dTot -gt 0) { [math]::Round(($dUsed / $dTot) * 100) } else { 0 }; $gpu = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); if (!$gpu) { $gpu = "Graphics Adapter" }; $stats = Get-NetAdapterStatistics -ErrorAction SilentlyContinue; $rx = if ($stats) { ($stats | Measure-Object -Property ReceivedBytes -Sum).Sum } else { 0 }; $tx = if ($stats) { ($stats | Measure-Object -Property SentBytes -Sum).Sum } else { 0 }; [PSCustomObject]@{ cpu_percent = [int]$cpu; ram_used_gb = [double]$usedRam; ram_total_gb = [double]$totRam; ram_percent = [int]$ramPct; storage_used_gb = [double]$dUsed; storage_total_gb = [double]$dTot; storage_percent = [int]$dPct; gpu_name = [string]$gpu; network_rx_mb = [double][math]::Round($rx / 1MB, 1); network_tx_mb = [double][math]::Round($tx / 1MB, 1) } | ConvertTo-Json -Compress"#;
         if let Ok(output) = std::process::Command::new("powershell")
             .args(&["-NoProfile", "-Command", script])
             .creation_flags(CREATE_NO_WINDOW)
@@ -294,18 +361,7 @@ fn get_system_metrics() -> SystemMetrics {
         }
     }
 
-    SystemMetrics {
-        cpu_percent,
-        ram_used_gb,
-        ram_total_gb,
-        ram_percent,
-        storage_used_gb,
-        storage_total_gb,
-        storage_percent,
-        gpu_name,
-        network_rx_mb,
-        network_tx_mb,
-    }
+    SystemMetrics { cpu_percent, ram_used_gb, ram_total_gb, ram_percent, storage_used_gb, storage_total_gb, storage_percent, gpu_name, network_rx_mb, network_tx_mb }
 }
 
 /// Open native live Windows command prompt (cmd.exe)
@@ -313,35 +369,13 @@ fn get_system_metrics() -> SystemMetrics {
 fn open_system_cmd() -> bool {
     #[cfg(windows)]
     {
-        use std::process::Command;
-        let _ = Command::new("cmd.exe").args(&["/k"]).spawn();
+        let _ = std::process::Command::new("cmd.exe").args(&["/k"]).spawn();
         true
     }
     #[cfg(not(windows))]
     {
         false
     }
-}
-
-/// Hidden island → shrink the window to the invisible wake strip and park the
-/// cursor poll; anything else → full panel and 60 Hz polling.
-#[tauri::command]
-fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool, width: Option<f64>, height: Option<f64>) {
-    let pref = shared.settings.lock().unwrap().screen.clone();
-    shared.gate.collapsed.store(collapsed, Ordering::Relaxed);
-    // An older page sends no size: the wake strip, as before.
-    let size = island::clamp_collapsed((width.unwrap_or(island::STRIP_W), height.unwrap_or(island::STRIP_H)));
-    *shared.gate.collapsed_size.lock().unwrap() = size;
-    // The poll stops first: a tick of it after this could make the closed
-    // island click-through again (see spawn_cursor_poll).
-    if collapsed {
-        shared.gate.set_active(false);
-    }
-    island::apply_geometry(&app, &pref, collapsed.then_some(size));
-    // The closed island must always take the mouse, and a resize invalidates the flag.
-    island::refresh_click_through(&app, &shared.gate);
-    shared.gate.set_active(!collapsed);
-    platform::set_pointer_watch(!collapsed);
 }
 
 /// The front end pushes the island shape; Rust decides click-through from it.
@@ -361,6 +395,14 @@ fn focus_window(app: AppHandle, focused: bool) {
     if focused {
         let _ = win.set_focus();
     }
+}
+
+/// A keyboard shortcut opened the island: it keeps the keyboard until it folds.
+#[tauri::command]
+fn grab_keyboard(app: AppHandle) {
+    let Some(win) = island::window(&app) else { return };
+    platform::grab_keyboard(&win);
+    let _ = win.set_focus();
 }
 
 #[tauri::command]
@@ -395,6 +437,37 @@ fn fit_zoom(app: AppHandle, dpr: f64) -> bool {
 #[tauri::command]
 fn list_monitors(app: AppHandle) -> Vec<island::MonitorChoice> {
     island::monitor_choices(&app)
+}
+
+/// The user's own skins: every `*.json` in <config>/skins, as text for the page to
+/// check. The folder is made on first use, so there is somewhere to drop a file.
+/// Capped, so a stray folder of thousands of files costs nothing.
+#[tauri::command]
+fn user_skins() -> Vec<String> {
+    let dir = settings::config_dir().join("skins");
+    let _ = std::fs::create_dir_all(&dir);
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("json"))
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .take(64)
+        .filter(|p| std::fs::metadata(p).map(|m| m.len() <= 64 * 1024).unwrap_or(false))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect()
+}
+
+/// Opens the user's skins folder in the file manager.
+#[tauri::command]
+fn open_skins_folder() {
+    let dir = settings::config_dir().join("skins");
+    let _ = std::fs::create_dir_all(&dir);
+    platform::reveal_folder(&dir.to_string_lossy());
 }
 
 #[tauri::command]
@@ -446,8 +519,23 @@ fn open_gitea_url(url: String) {
     }
 }
 
-/// "Open terminal" opens the working folder in VS Code when `code` is on PATH,
-/// and falls back to the file manager otherwise.
+/// The editor "Open terminal" and the diff card's ↗ hand a folder or a file to:
+/// `code` when it is on PATH, else Zed. Zed's launcher is `zeditor` on NixOS,
+/// Arch and most packages, and `zed` from its own installer, which puts it in
+/// the user's home. A bare `zed` elsewhere is not taken: ZFS ships a daemon of
+/// that name.
+fn editor_launcher() -> Option<std::path::PathBuf> {
+    platform::find_on_path("code")
+        .or_else(|| platform::find_on_path("zeditor"))
+        .or_else(|| platform::find_on_path("zed").filter(|p| zed_is_the_users_own(p, &platform::home_dir())))
+}
+
+fn zed_is_the_users_own(launcher: &std::path::Path, home: &std::path::Path) -> bool {
+    launcher.starts_with(home)
+}
+
+/// "Open terminal" opens the working folder in VS Code (or Zed) when `code` (or
+/// `zeditor`) is on PATH, and falls back to the file manager otherwise.
 #[tauri::command]
 fn open_in_vscode(path: Option<String>) -> bool {
     // No shell anywhere near this. The path is a project folder chosen by
@@ -464,7 +552,7 @@ fn open_in_vscode(path: Option<String>) -> bool {
             return false;
         }
     }
-    if let Some(code) = platform::find_on_path("code") {
+    if let Some(code) = editor_launcher() {
         let mut cmd = Command::new(code);
         if let Some(p) = path.as_deref() {
             cmd.arg(p);
@@ -526,13 +614,13 @@ fn diff_file(path: &str) -> Option<&std::path::Path> {
     (p.is_absolute() && p.is_file()).then_some(p)
 }
 
-/// The diff card's ↗: opens the edited file in VS Code when `code` is on PATH,
+/// The diff card's ↗: opens the edited file in VS Code (or Zed) when `code` is on PATH,
 /// otherwise shows its folder. The file itself is never opened by its type —
 /// xdg-open or Explorer would run a script that Claude just wrote.
 #[tauri::command]
 fn open_file_in_vscode(path: String) -> bool {
     let Some(file) = diff_file(&path) else { return false };
-    if let Some(code) = platform::find_on_path("code") {
+    if let Some(code) = editor_launcher() {
         let mut cmd = Command::new(code);
         cmd.arg(file);
         if platform::no_console(&mut cmd).spawn().is_ok() {
@@ -564,7 +652,7 @@ fn hooks_status() -> HookStatus {
     hooks::status()
 }
 
-/// Pill ID → whether that agent's hooks reach Day. Read-only.
+/// Pill ID → whether that agent's hooks reach Coucou. Read-only.
 #[tauri::command]
 fn agent_hooks_status() -> std::collections::HashMap<String, bool> {
     agent_hooks::status()
@@ -768,6 +856,127 @@ fn secret_present(key: String) -> bool {
     secrets::present(&key)
 }
 
+/// coucou-brain (brain.rs): installed or not, and what it needs.
+#[tauri::command]
+async fn brain_status() -> brain::Status {
+    tauri::async_runtime::spawn_blocking(brain::status).await.unwrap_or_default()
+}
+
+/// Installs or updates coucou-brain with npm, on the user's click.
+#[tauri::command]
+async fn brain_install(app: AppHandle) -> Result<brain::Status, String> {
+    let st = brain::install().await?;
+    brain::start(app);
+    Ok(st)
+}
+
+/// Runs `brain <args>` and returns its stdout (JSON for `--json` commands).
+#[tauri::command]
+async fn brain_run(args: Vec<String>, stdin: Option<String>) -> Result<String, String> {
+    brain::run(args, stdin).await
+}
+
+/// Memory → Copies (clips.rs): what the page shows.
+#[tauri::command]
+fn clips_view() -> clips::View {
+    clips::view()
+}
+
+#[tauri::command]
+fn clips_set_watch(on: bool) -> Result<(), String> {
+    clips::set_watching(on)
+}
+
+#[tauri::command]
+fn clips_keep(id: String) {
+    clips::keep(&id);
+}
+
+/// Keeps what's on the clipboard now; false when it holds no text.
+#[tauri::command]
+fn clips_keep_now() -> bool {
+    clips::keep_clipboard()
+}
+
+#[tauri::command]
+fn clips_remove(id: String) {
+    clips::remove(&id);
+}
+
+#[tauri::command]
+fn clips_copy(text: String) -> bool {
+    clips::copy(&text)
+}
+
+/// Claude sums a kept text up ("summary") or corrects it ("correction").
+#[tauri::command]
+async fn clips_rework(id: String, kind: String) -> Result<(), String> {
+    clips::rework(id, kind).await
+}
+
+#[tauri::command]
+fn clips_apply_correction(id: String) {
+    clips::apply_correction(&id);
+}
+
+#[tauri::command]
+fn clips_drop_correction(id: String) {
+    clips::drop_correction(&id);
+}
+
+/// A Mochi's result (Markdown in the memory folder).
+#[tauri::command]
+fn brain_read(path: String) -> Result<String, String> {
+    brain::read(&path)
+}
+
+/// Keeps (or forgets, when empty) the Mochis' API key or the Cloud token in the keystore.
+#[tauri::command]
+fn brain_set_secret(which: String, value: String) -> Result<(), String> {
+    brain::set_secret(&which, &value)
+}
+
+/// The Stop button: ends the digest running now (the switch stays as it is).
+#[tauri::command]
+fn brain_stop_digest() -> usize {
+    brain::stop_all()
+}
+
+/// Coucou wakes brain or not (Memory's settings).
+#[tauri::command]
+fn brain_set_wake(app: AppHandle, shared: State<Shared>, on: bool) -> Result<(), String> {
+    let settings = {
+        let mut current = shared.settings.lock().unwrap();
+        current.brain_wake = on;
+        current.clone()
+    };
+    settings::save(&settings).map_err(|e| e.to_string())?;
+    if on {
+        brain::start(app);
+    } else {
+        // The switch also ends a digest already running.
+        brain::stop_all();
+    }
+    Ok(())
+}
+
+/// Node.js is missing: winget installs it (its own window asks the user), else its download page.
+#[tauri::command]
+fn brain_get_node() {
+    #[cfg(windows)]
+    {
+        if platform::find_on_path("winget").is_some() {
+            let spawned = std::process::Command::new("cmd")
+                .args(["/C", "start", "Node.js", "winget", "install", "--id", "OpenJS.NodeJS.LTS", "-e", "--source", "winget"])
+                .spawn();
+            if spawned.is_ok() {
+                return;
+            }
+        }
+    }
+    platform::open_url("https://nodejs.org/en/download");
+}
+
 /// Whether Claude can answer: an API key, or else the user's own Claude Code.
 #[tauri::command]
 fn claude_ready() -> bool {
@@ -817,6 +1026,10 @@ fn secret_set(app: AppHandle, key: String, value: String) -> Result<(), String> 
     if key == "gitea-token" || key == "gitea-url" {
         integrations::gitea_credentials_changed(&app);
     }
+    if key == "n8n-api-key" || key == "n8n-url" {
+        integrations::n8n_credentials_changed(&app);
+    }
+    let _ = app.emit("secrets-changed", &key);
     Ok(())
 }
 
@@ -833,6 +1046,10 @@ fn secret_clear(app: AppHandle, key: String) -> Result<(), String> {
     if key == "gitea-token" || key == "gitea-url" {
         integrations::gitea_credentials_changed(&app);
     }
+    if key == "n8n-api-key" || key == "n8n-url" {
+        integrations::n8n_credentials_changed(&app);
+    }
+    let _ = app.emit("secrets-changed", &key);
     Ok(())
 }
 
@@ -890,12 +1107,22 @@ fn shortcuts_suspend(app: AppHandle, shared: State<Shared>, suspended: bool) {
 /// for the *same* arguments as the island (see `additionalBrowserArgs` in
 /// tauri.conf.json) — a mismatch makes the second window come up blank, with no
 /// error anywhere.
-pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+pub(crate) const BROWSER_ARGS: &str = concat!(
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions ",
+    "--autoplay-policy=no-user-gesture-required ",
+    "--disable-extensions ",
+    "--disable-background-networking ",
+    "--disable-sync ",
+    "--disable-component-update ",
+    "--disable-default-apps ",
+    "--disable-breakpad ",
+    "--js-flags=--max-old-space-size=128"
+);
 
 /// In a dev build the pages are served by Vite, so the second window needs the
 /// absolute dev URL; a bundled build resolves it inside the app bundle.
 fn settings_page_url(app: &AppHandle) -> WebviewUrl {
-    #[cfg(all(dev, debug_assertions))]
+    #[cfg(dev)]
     if let Some(mut base) = app.config().build.dev_url.clone() {
         base.set_path("/settings.html");
         return WebviewUrl::External(base);
@@ -904,19 +1131,9 @@ fn settings_page_url(app: &AppHandle) -> WebviewUrl {
     WebviewUrl::App("settings.html".into())
 }
 
-/// The Day window (Flow dictation, the Notetaker and every setting of the
-/// island), labelled "settings" since it grew out of the settings window.
+/// The Day window (Flow dictation, the Notetaker, Memory, Mochis, Room, and every
+/// setting of the island), labelled "settings" since it grew out of the settings window.
 pub const HUB_LABEL: &str = "settings";
-
-fn startup_trace(message: impl AsRef<str>) {
-    let Some(path) = std::env::var_os("DAY_STARTUP_TRACE") else { return };
-    let mut options = std::fs::OpenOptions::new();
-    options.create(true).append(true);
-    if let Ok(mut file) = options.open(path) {
-        use std::io::Write as _;
-        let _ = writeln!(file, "{}", message.as_ref());
-    }
-}
 
 /// The Day window is created hidden at launch and only ever shown and
 /// hidden afterwards. A WebView2 window created later — on the main thread or
@@ -924,19 +1141,17 @@ fn startup_trace(message: impl AsRef<str>) {
 /// one that exists before the island's webview does.
 fn create_settings_window(app: &AppHandle) {
     let url = settings_page_url(app);
-    startup_trace("settings build begin");
     match WebviewWindowBuilder::new(app, HUB_LABEL, url)
         .additional_browser_args(BROWSER_ARGS)
-        .title("Day - Settings")
+        .title("Day")
         .inner_size(1100.0, 720.0)
         .min_inner_size(820.0, 560.0)
         .resizable(true)
-        .visible(true)
+        .visible(false)
         .center()
         .build()
     {
         Ok(win) => {
-            startup_trace("settings build done");
             let this = win.clone();
             win.on_window_event(move |event| match event {
                 // Closing it must only hide it, or it could never be reopened.
@@ -953,18 +1168,13 @@ fn create_settings_window(app: &AppHandle) {
                 }
                 _ => {}
             });
-            webview_memory::set_low(&win, false);
-            set_hub_shown(&win, true);
-            startup_trace("settings memory target done");
+            webview_memory::set_low(&win, true); // created hidden
         }
-        Err(err) => {
-            startup_trace(format!("settings build error: {err}"));
-            log::line(format!("Day window failed: {err}"));
-        }
+        Err(err) => log::line(format!("Coucou window failed: {err}")),
     }
 }
 
-/// Whether the Day window is on screen (shown and not minimised). Its page
+/// Whether the Coucou window is on screen (shown and not minimised). Its page
 /// animates its canvases only then (hub/hero.ts): WebKitGTK can keep
 /// `document.visibilityState` at "visible" for a hidden window, and its
 /// animation loop then kept a core busy with the window closed (#792).
@@ -976,7 +1186,7 @@ fn set_hub_shown(win: &tauri::WebviewWindow, shown: bool) {
     }
 }
 
-/// Whether the Day window is on screen, for what only it shows.
+/// Whether the Coucou window is on screen, for what only it shows.
 pub(crate) fn hub_is_shown() -> bool {
     HUB_SHOWN.load(Ordering::Relaxed)
 }
@@ -991,14 +1201,14 @@ pub fn show_settings_window(app: &AppHandle) {
     show_hub(app, Some("general"));
 }
 
-/// Shows the Day window, on `page` when given ("dictation", "notes",
+/// Shows the Coucou window, on `page` when given ("dictation", "notes",
 /// "settings", "general", "shortcuts"…).
 pub fn show_hub(app: &AppHandle, page: Option<&str>) {
     let Some(win) = app.get_webview_window(HUB_LABEL) else {
         // Creating it at startup can fail on some machines (WebView2
         // 0x80070578, #775): try again now, on the main thread, where
         // window creation can't deadlock a command.
-        log::line("Day window missing, creating it again");
+        log::line("Coucou window missing, creating it again");
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || {
             create_settings_window(&handle);
@@ -1021,10 +1231,10 @@ pub fn show_hub(app: &AppHandle, page: Option<&str>) {
     set_hub_shown(&win, true);
 }
 
-/// The argument the login item starts Day with.
+/// The argument the login item starts Coucou with.
 const AUTOSTART_ARG: &str = "--autostart";
 
-/// Day started with the computer, not opened by the user: the window stays hidden.
+/// Coucou started with the computer, not opened by the user: the window stays hidden.
 pub fn launched_at_login() -> bool {
     std::env::args().any(|a| a == AUTOSTART_ARG)
 }
@@ -1034,105 +1244,19 @@ fn open_settings_window(app: AppHandle, page: Option<String>) {
     show_hub(&app, Some(page.as_deref().unwrap_or("general")));
 }
 
-fn start_localhost_server() {
-    std::thread::spawn(|| {
-        let listener = match std::net::TcpListener::bind("127.0.0.1:1420") {
-            Ok(l) => l,
-            Err(_) => return, // Port already in use, e.g. Vite dev server is running
-        };
-        for stream in listener.incoming() {
-            if let Ok(mut stream) = stream {
-                std::thread::spawn(move || {
-                    let mut buffer = [0u8; 2048];
-                    use std::io::{Read, Write};
-                    if let Ok(n) = stream.read(&mut buffer) {
-                        let req = String::from_utf8_lossy(&buffer[..n]);
-                        let first_line = req.lines().next().unwrap_or("");
-                        let mut parts = first_line.split_whitespace();
-                        let _method = parts.next().unwrap_or("");
-                        let path = parts.next().unwrap_or("/");
-
-                        let clean_path = path.trim_start_matches('/');
-                        let clean_path = clean_path.split('?').next().unwrap_or(clean_path);
-                        let subpath = if clean_path.is_empty() || clean_path == "settings" || clean_path == "settings.html" {
-                            "settings.html"
-                        } else {
-                            clean_path
-                        };
-
-                        let candidate_dirs = [
-                            std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("dist"))),
-                            std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("../windows/dist"))),
-                            std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("windows/dist"))),
-                            std::env::current_dir().ok().map(|d| d.join("windows/dist")),
-                            std::env::current_dir().ok().map(|d| d.join("dist")),
-                            Some(std::path::PathBuf::from(r"C:\Users\sudhan\Documents\Projects\Day-main\windows\dist")),
-                        ];
-
-                        let mut file_bytes = None;
-                        let mut resolved_path = None;
-                        for cand in candidate_dirs.into_iter().flatten() {
-                            let target = cand.join(subpath);
-                            if target.exists() && target.is_file() {
-                                if let Ok(data) = std::fs::read(&target) {
-                                    file_bytes = Some(data);
-                                    resolved_path = Some(target);
-                                    break;
-                                }
-                            }
-                        }
-
-                        if let (Some(bytes), Some(p)) = (file_bytes, resolved_path) {
-                            let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
-                            let mime = match ext {
-                                "html" => "text/html; charset=utf-8",
-                                "js" => "application/javascript; charset=utf-8",
-                                "css" => "text/css; charset=utf-8",
-                                "svg" => "image/svg+xml",
-                                "png" => "image/png",
-                                "wav" => "audio/wav",
-                                "json" => "application/json",
-                                _ => "application/octet-stream",
-                            };
-                            let response = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
-                                mime,
-                                bytes.len()
-                            );
-                            let _ = stream.write_all(response.as_bytes());
-                            let _ = stream.write_all(&bytes);
-                        } else {
-                            let body = b"<h1>404 Not Found</h1>";
-                            let response = format!(
-                                "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                                body.len()
-                            );
-                            let _ = stream.write_all(response.as_bytes());
-                            let _ = stream.write_all(body);
-                        }
-                    }
-                });
-            }
-        }
-    });
-}
-
 pub fn run() {
-    startup_trace("run entry");
     platform::prepare_environment();
-    startup_trace("environment prepared");
     let loaded = settings::load();
-    startup_trace("settings loaded");
     i18n::set_picked(&loaded.language);
     let gate = Arc::new(PollGate::new());
 
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // `Day --shortcut <action>`: what a desktop's own keyboard
+            // `coucou --shortcut <action>`: what a desktop's own keyboard
             // settings run where we can't listen for keys ourselves (Wayland).
             match shortcuts::from_args(&argv) {
                 Some(action) => shortcuts::dispatch(app, action),
-                // Opening Day again (its shortcut, the Start menu) shows its window.
+                // Opening Coucou again (its shortcut, the Start menu) shows its window.
                 None => show_hub(app, None),
             }
         }))
@@ -1141,7 +1265,6 @@ pub fn run() {
     if platform::global_shortcuts_blocked().is_none() {
         builder = builder.plugin(shortcuts::plugin());
     }
-    startup_trace("builder configured");
 
     builder
         .manage(Shared {
@@ -1158,6 +1281,22 @@ pub fn run() {
             get_system_info,
             get_system_metrics,
             open_system_cmd,
+            brain_status,
+            brain_install,
+            brain_run,
+            brain_set_secret,
+            brain_set_wake,
+            brain_get_node,
+            brain_read,
+            clips_view,
+            clips_set_watch,
+            clips_keep,
+            clips_keep_now,
+            clips_remove,
+            clips_copy,
+            clips_rework,
+            clips_apply_correction,
+            clips_drop_correction,
             mail::mail_refresh,
             mail::mail_more,
             mail::mail_search,
@@ -1177,6 +1316,7 @@ pub fn run() {
             set_collapsed,
             set_island_rect,
             focus_window,
+            grab_keyboard,
             reposition,
             fit_zoom,
             hub_shown,
@@ -1217,6 +1357,7 @@ pub fn run() {
             local_set_key,
             chat_reset,
             ingest_file,
+            brain_stop_digest,
             secret_present,
             claude_ready,
             subscription_status,
@@ -1227,6 +1368,8 @@ pub fn run() {
             github_refresh,
             open_n8n,
             open_settings_window,
+            user_skins,
+            open_skins_folder,
             set_paused,
             shortcuts_status,
             shortcuts_suspend,
@@ -1246,6 +1389,11 @@ pub fn run() {
             phone_link::phone_usage_set_enabled,
             phone_link::phone_recap_status,
             phone_link::phone_recap_set_enabled,
+            phone_link::phone_memory_status,
+            phone_link::phone_memory_set_enabled,
+            phone_link::phone_launch_status,
+            phone_link::phone_launch_set_enabled,
+            phone_link::phone_link_publish_projects,
             phone_link::phone_relay_status,
             phone_link::phone_relay_set,
             phone_link::phone_relay_set_access,
@@ -1267,16 +1415,16 @@ pub fn run() {
             recap::recap_clear,
             recap::recap_save_png,
             recap::recap_reveal_saved,
-            desktop::desktop_Day_info,
-            desktop::desktop_Day_pick_up,
-            desktop::desktop_Day_carry,
-            desktop::desktop_Day_carry_end,
-            desktop::desktop_Day_drag_begin,
-            desktop::desktop_Day_drag_move,
-            desktop::desktop_Day_drag_end,
-            desktop::desktop_Day_fly_out,
-            desktop::desktop_Day_fly_home,
-            desktop::desktop_Day_set_asleep,
+            desktop::desktop_mochi_info,
+            desktop::desktop_mochi_pick_up,
+            desktop::desktop_mochi_carry,
+            desktop::desktop_mochi_carry_end,
+            desktop::desktop_mochi_drag_begin,
+            desktop::desktop_mochi_drag_move,
+            desktop::desktop_mochi_drag_end,
+            desktop::desktop_mochi_fly_out,
+            desktop::desktop_mochi_fly_home,
+            desktop::desktop_mochi_set_asleep,
             sounds::custom_sounds,
             sounds::custom_sound,
             sounds::reveal_sounds_folder,
@@ -1297,6 +1445,10 @@ pub fn run() {
             whatsapp::whatsapp_save_gateway,
             whatsapp::whatsapp_test,
             whatsapp::whatsapp_install,
+            yandex_music::yandex_music_refresh,
+            yandex_music::yandex_music_control,
+            yandex_music::yandex_music_open,
+            yandex_music::yandex_music_installed,
             flow::flow_status,
             flow::flow_set_prefs,
             flow::flow_history,
@@ -1343,38 +1495,17 @@ pub fn run() {
             update::update_open_page,
         ])
         .setup(move |app| {
-            startup_trace("setup enter");
             let handle = app.handle().clone();
-            startup_trace("secrets begin");
             secrets::warm_up();
-            startup_trace("secrets done");
             app.manage(phone_link::PhoneLink::new(handle.clone()));
-            startup_trace("tray begin");
             tray::build(&handle)?;
-            startup_trace("tray done");
             // Before the island: see create_settings_window.
-            startup_trace("settings begin");
             create_settings_window(&handle);
-            start_localhost_server();
-            startup_trace("settings done");
-            // Same rule for Day's desktop window and the dictation pill.
-            startup_trace("desktop begin");
+            // Same rule for Mochi's desktop window and the dictation pill.
             desktop::setup(&handle);
-            startup_trace("desktop done");
-            startup_trace("flow begin");
             flow::setup(&handle);
-            startup_trace("flow done");
-            startup_trace("notes begin");
             notes::setup(&handle);
-            startup_trace("notes done");
 
-            startup_trace("island create begin");
-            if let Err(err) = island::create_window(&handle) {
-                startup_trace(format!("island create error: {err}"));
-                log::line(format!("Island window failed: {err}"));
-            } else {
-                startup_trace("island create done");
-            }
             if let Some(win) = island::window(&handle) {
                 // Where Tauri takes the drop itself (Linux), its paths are the
                 // ones ingest_file may copy (files.rs).
@@ -1386,10 +1517,8 @@ pub fn run() {
                 platform::make_non_activating(&win);
                 #[cfg(windows)]
                 webview_drop::install(&handle);
-                startup_trace("island geometry begin");
                 island::apply_geometry(&handle, &loaded.screen, None);
                 let _ = win.show();
-                startup_trace("island show done");
             }
             gate.collapsed.store(false, Ordering::Relaxed);
             // Nothing drawn yet, so nothing takes the mouse until the page
@@ -1400,52 +1529,50 @@ pub fn run() {
             gate.set_active(true);
             island::spawn_cursor_poll(handle.clone(), gate.clone());
 
-            log::line(format!("--- Day {} started ---", env!("CARGO_PKG_VERSION")));
+            log::line(format!("--- Coucou {} started ---", env!("CARGO_PKG_VERSION")));
             hooks::ensure_hook_exe(&handle);
             pipe::start(handle.clone());
             phone_link::start_if_enabled(&handle);
+            brain::start(handle.clone());
+            clips::start(handle.clone());
             integrations::start(handle.clone());
             mail::start(handle.clone());
             spotify::sync(&handle, &loaded.active_integrations);
             // WhatsApp (experimental): nothing runs unless it is turned on and its pill is active.
             whatsapp::start(&handle, &loaded.active_integrations);
+            yandex_music::sync(&handle, &loaded.active_integrations);
             shortcuts::apply(&handle, &loaded.shortcuts);
             // New versions: nothing goes to GitHub until the user agrees (update.rs).
             update::start(handle.clone());
             if loaded.autostart {
-                // Login items written before 0.5 start Day without --autostart:
+                // Login items written before 0.5 start Coucou without --autostart:
                 // writing it again adds it, so the window stays hidden at login.
                 let _ = handle.autolaunch().enable();
             }
             let open_window = flow::get(&handle).map(|f| f.store.lock().unwrap().prefs.open_at_launch).unwrap_or(true);
             if open_window && !launched_at_login() {
-                let _ = handle.emit_to(island::WINDOW_LABEL, "tray", "open");
-            }
-            if !launched_at_login() {
-                show_hub(&handle, Some("general"));
+                show_hub(&handle, None);
             }
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Day")
-        .run(|app, event| match event {
-            tauri::RunEvent::ExitRequested { api, .. } => {
-                api.prevent_exit();
-            }
-            tauri::RunEvent::Exit => {
-                // Withdraw the phone link's announcement on the local network before the process ends.
+        .expect("error while building Coucou")
+        .run(|app, event| {
+            // Withdraw the phone link's announcement on the local network before the process ends.
+            if let tauri::RunEvent::Exit = event {
                 phone_link::stop_on_exit(app);
+                // A digest started by Coucou ends with it: it spends the user's Claude limit.
+                brain::stop_all();
                 notes::shutdown(app);
-                // GOWA started by Day stops with it; the conversations were only in memory.
+                // GOWA started by Coucou stops with it; the conversations were only in memory.
                 whatsapp::shutdown();
             }
-            _ => {}
         });
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{diff_file, is_forge_instance_url};
+    use super::{diff_file, is_forge_instance_url, zed_is_the_users_own};
 
     #[test]
     fn forge_links_stay_on_the_configured_instance() {
@@ -1465,8 +1592,17 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_zed_is_only_taken_from_the_users_own_folders() {
+        let home = std::path::Path::new("/home/me");
+        assert!(zed_is_the_users_own(std::path::Path::new("/home/me/.local/bin/zed"), home));
+        // ZFS ships a daemon called zed.
+        assert!(!zed_is_the_users_own(std::path::Path::new("/run/current-system/sw/bin/zed"), home));
+        assert!(!zed_is_the_users_own(std::path::Path::new("/home/mellow/bin/zed"), home));
+    }
+
+    #[test]
     fn only_an_existing_file_by_its_full_path_reaches_the_editor() {
-        let dir = std::env::temp_dir().join(format!("Day-diff-file-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("coucou-diff-file-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("edited.ts");
         std::fs::write(&file, "x").unwrap();

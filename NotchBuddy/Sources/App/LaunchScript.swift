@@ -15,13 +15,38 @@ enum LaunchScript {
     /// quits, the shell stays open in the project.
     static func script(prompt: String, folder: String) -> String {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        let run = trimmed.isEmpty ? "claude" : "claude \"$Day_PROMPT\""
+        let run = trimmed.isEmpty ? "claude" : "claude \"$COUCOU_PROMPT\""
         return """
         #!/bin/sh
         rm -f "$0"
         cd \(quote(folder)) || exit 1
-        export Day_PROMPT=\(quote(trimmed))
+        export COUCOU_PROMPT=\(quote(trimmed))
         exec "${SHELL:-/bin/zsh}" -lic \(quote(run + "; exec $SHELL -l"))
+
+        """
+    }
+
+    /// The same for a task started from the Android phone, with the agent it picked. Claude Code
+    /// always starts in the standard permission mode, so a phone can never start a session that
+    /// doesn't ask; `command` skips aliases and functions that could add a flag. The prompt is always
+    /// handed over as text. nil for an unknown agent.
+    static func phoneScript(prompt: String, folder: String, agent: String) -> String? {
+        let program: String
+        switch agent {
+        case "claude": program = "command claude --permission-mode default"
+        case "codex": program = "command codex"
+        case "cursor": program = "command cursor-agent"
+        case "antigravity": program = "command agy"
+        default: return nil
+        }
+        var text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("-") { text = "Task: " + text }
+        return """
+        #!/bin/sh
+        rm -f "$0"
+        cd \(quote(folder)) || exit 1
+        export COUCOU_PROMPT=\(quote(text))
+        exec "${SHELL:-/bin/zsh}" -lic \(quote(program + " \"$COUCOU_PROMPT\"; exec $SHELL -l"))
 
         """
     }

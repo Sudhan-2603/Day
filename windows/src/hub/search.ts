@@ -1,4 +1,4 @@
-// Settings search in the Day window: matches every setting of Flow,
+// Settings search in the Coucou window: matches every setting of Flow,
 // Notch and Mail in the app's language, whatever the accents and case.
 // Port of SettingsSearch.swift and SettingsSearchMatch.swift.
 
@@ -101,17 +101,24 @@ export const SETTINGS_ENTRIES: SettingsSearchEntry[] = [
   { id: "flow.app", page: "flowsettings", title: "hub.settings.app", terms: ["hub.settings.dock", "hub.settings.open-at-launch"] },
   { id: "flow.privacy", page: "flowsettings", title: "hub.settings.privacy", terms: ["hub.settings.keep"] },
 
+  // Notch → Mochi's room
+  {
+    id: "room.settings", page: "room", title: "In the room",
+    terms: ["Mochi's room", "Show the room", "Mochi goes to the door", "Weather at the window", "Day and night"],
+  },
+  { id: "room.tools", page: "room", title: "Tools on the walls", terms: ["Stripe", "GitHub", "Vercel", "n8n", "Cal.com"] },
+
   // Notch → General
   { id: "general.demo", page: "general", title: "demo.groupbox.title", terms: [] },
   { id: "general.sound", page: "general", title: "Sound", terms: ["Enable sounds", "Volume", "Open sounds folder", "Reload sounds"] },
   { id: "general.behavior", page: "general", title: "Behavior", terms: ["Open on hover", "Close after", "Hide after", "alerts.all-pills"] },
-  { id: "general.display", page: "general", title: "Display", terms: ["Show Day on", "Screen with the notch", "Main screen (menu bar)", "Follow the mouse"] },
+  { id: "general.display", page: "general", title: "Display", terms: ["Show Mochi on", "Screen with the notch", "Main screen (menu bar)", "Follow the mouse"] },
   { id: "general.vitals", page: "general", title: "vitals.title", terms: ["vitals.toggle"] },
   { id: "general.hotkey", page: "general", title: "Hotkey", terms: ["Show island with shortcut", "Shortcut"] },
   { id: "general.startup", page: "general", title: "Startup", terms: ["Launch at Mac startup"] },
   { id: "general.update", page: "general", title: "update.settings.title", terms: [] },
   { id: "general.recap", page: "general", title: "Weekly recap", terms: ["Keep a history of my coding sessions", "Hide project names in shared images", "Clear history"] },
-  { id: "general.language", page: "general", title: "Language", terms: ["Restart Day"] },
+  { id: "general.language", page: "general", title: "Language", terms: ["Restart Coucou"] },
 
   // Notch → Pills, Agents, Chat, Integrations, Phone, Voice, Shortcuts
   { id: "pills.main", page: "pills", title: "settings.main-pill", terms: ["Active pills"] },
@@ -140,7 +147,7 @@ export const SETTINGS_ENTRIES: SettingsSearchEntry[] = [
     ],
   },
   { id: "phone.android", page: "phone", title: "phone.title", terms: ["phone.status", "phone.pairing", "phone.approvals"] },
-  { id: "voice.wake", page: "voice", title: "«\u202FOK Day\u202F» — voice wake word", terms: ["Enable voice command", "Request permissions"] },
+  { id: "voice.wake", page: "voice", title: "«\u202FOK Coucou\u202F» — voice wake word", terms: ["Enable voice command", "Request permissions"] },
   { id: "voice.language", page: "voice", title: "Language", terms: ["voice.listen-language", "voice.language"] },
   { id: "voice.tts", page: "voice", title: "voice.tts-engine", terms: ["voice.tts-gender", "voice.tts-test"] },
   { id: "voice.history", page: "voice", title: "voice.history-title", terms: [] },

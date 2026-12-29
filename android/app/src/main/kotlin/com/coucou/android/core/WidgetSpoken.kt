@@ -1,13 +1,13 @@
-package com.Day.android.core
+package com.coucou.android.core
 
-import com.Day.android.Day.BotState
+import com.coucou.android.mochi.BotState
 
 /**
  * What TalkBack says for a Widget: whole sentences for the parts that are tapped, built from the same words the Widget shows (agent
  * names, state words, counts), so the spoken text can never say more than the screen does. Pure.
  */
 object WidgetSpoken {
-    /** Day's mood in plain words ("waiting for you"), not the engine's key ("approval"). */
+    /** Mochi's mood in plain words ("waiting for you"), not the engine's key ("approval"). */
     fun mood(state: BotState): String = when (state) {
         BotState.IDLE -> Texts.t("mood_calm", "calm")
         BotState.WORKING -> Texts.t("mood_working", "working")

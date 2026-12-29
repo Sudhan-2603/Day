@@ -1,18 +1,19 @@
-// Day relay — a stateless Cloudflare Worker.
+// Coucou relay — a stateless Cloudflare Worker.
 //
 // The Mac app can't send Live Activity pushes itself: that needs the APNs key,
-// which must never ship inside an app. The Mac posts Day's state here, the
+// which must never ship inside an app. The Mac posts Mochi's state here, the
 // relay signs a token with the key (a Worker secret) and forwards the push to
 // Apple. Nothing is stored and nothing is logged: no database, observability
 // off. The state holds no project name, command or path (see
-// DayActivityState.swift), and the relay builds the push itself, so it can't
+// MochiActivityState.swift), and the relay builds the push itself, so it can't
 // be used to send arbitrary notifications.
 
 export interface Env {
   APNS_KEY: string;      // contents of the AuthKey_XXXX.p8 file (secret)
   APNS_KEY_ID: string;   // the key's ID (secret)
   APNS_TEAM_ID: string;
-  APNS_TOPIC: string;
+  APNS_TOPIC: string;    // the default app (requests that name none)
+  APNS_APPS: string;     // the other apps it may push to, comma-separated bundle ids
 }
 
 type Event = "start" | "update" | "end";
@@ -24,6 +25,7 @@ interface RelayRequest {
   state: Record<string, unknown>;
   urgent?: boolean;
   dismissAfter?: number;   // "end" only: seconds the final state stays on the Lock Screen
+  app?: string;            // the iPhone app's bundle id (Coucou or Botan); default APNS_TOPIC
 }
 
 const MAX_BODY_BYTES = 4096;
@@ -36,7 +38,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/") {
-      return text(200, "Day relay");
+      return text(200, "Coucou relay");
     }
     if (request.method !== "POST" || url.pathname !== "/v1/live-activity") {
       return text(404, "not found");
@@ -59,6 +61,13 @@ export default {
     }
     const problem = validate(body);
     if (problem) return text(400, problem);
+    // Only our own apps: the topic is never taken as given.
+    let topic = env.APNS_TOPIC;
+    if (body.app !== undefined) {
+      const allowed = (env.APNS_APPS ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+      if (typeof body.app !== "string" || !allowed.includes(body.app)) return text(400, "app");
+      topic = `${body.app}.push-type.liveactivity`;
+    }
 
     const payload = buildPayload(body);
     const host = body.env === "production" ? "api.push.apple.com" : "api.sandbox.push.apple.com";
@@ -69,7 +78,7 @@ export default {
         method: "POST",
         headers: {
           authorization: `bearer ${jwt}`,
-          "apns-topic": env.APNS_TOPIC,
+          "apns-topic": topic,
           "apns-push-type": "liveactivity",
           // 10 is limited by an iOS budget: only for start, end and waiting-for-you.
           "apns-priority": body.urgent || body.event !== "update" ? "10" : "5",
@@ -125,7 +134,7 @@ function buildPayload(body: RelayRequest) {
   // Only the known fields, so nothing else rides along.
   const state: Record<string, unknown> = {};
   for (const key of [...STATE_STRINGS, ...STATE_NUMBERS]) state[key] = body.state[key];
-  // When Day left for the iPhone: the activity counts the time from it.
+  // When Mochi left for the iPhone: the activity counts the time from it.
   if (typeof body.state["since"] === "number") state["since"] = body.state["since"];
   // The pending command's fingerprint (a hash), for Allow / Deny on the Lock Screen.
   if (typeof body.state["approval"] === "string") state["approval"] = body.state["approval"];
@@ -138,10 +147,10 @@ function buildPayload(body: RelayRequest) {
     "stale-date": now + 15 * 60,
   };
   if (body.event === "start") {
-    aps["attributes-type"] = "DayActivityAttributes";
+    aps["attributes-type"] = "MochiActivityAttributes";
     aps["attributes"] = {};
     // iOS requires an alert to start a Live Activity from a push.
-    aps["alert"] = { title: "Day", body: `${state.agent} · ${state.statusText}` };
+    aps["alert"] = { title: "Coucou", body: `${state.agent} · ${state.statusText}` };
   }
   if (body.event === "update" && body.urgent) {
     // Waiting for your OK or a question: the Dynamic Island opens and the

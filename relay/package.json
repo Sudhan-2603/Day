@@ -1,5 +1,5 @@
 {
-  "name": "Day-relay",
+  "name": "coucou-relay",
   "private": true,
   "scripts": {
     "dev": "wrangler dev",

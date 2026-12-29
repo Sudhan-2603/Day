@@ -1,6 +1,6 @@
-package com.Day.android.link
+package com.coucou.android.link
 
-import com.Day.android.Day.BotState
+import com.coucou.android.mochi.BotState
 
 /**
  * Offline demo of the desktop link: a few fake sessions and one approval, so the app can be
@@ -40,7 +40,7 @@ class DemoLink(
             try {
                 while (running) { step(); Thread.sleep(stepDelayMs) }
             } catch (_: InterruptedException) { }
-        }, "Day-demo").apply { isDaemon = true; start() }
+        }, "coucou-demo").apply { isDaemon = true; start() }
     }
 
     @Synchronized override fun stop() {

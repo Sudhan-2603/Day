@@ -1,6 +1,6 @@
 // Notification-area icon: Open, Weekly recap, Wardrobe, Settings, Pause, Quit.
-// "Update Day to X…" shows under Open only while a new version is out
-// (update.rs). While one waits, the tray Day turns blue like the island's.
+// "Update Coucou to X…" shows under Open only while a new version is out
+// (update.rs). While one waits, the tray Mochi turns blue like the island's.
 
 use std::sync::Mutex;
 
@@ -15,7 +15,7 @@ use crate::island::WINDOW_LABEL;
 /// The menu's items, id and English label, in order. The labels are shown in
 /// the interface language (i18n.rs) and follow it when it changes.
 const ITEMS: [(&str, &str); 6] = [
-    ("open", n_("Open Day")),
+    ("open", n_("Open Coucou")),
     ("recap", n_("Weekly recap")),
     ("wardrobe", n_("Wardrobe…")),
     ("settings", n_("Settings…")),
@@ -26,7 +26,7 @@ const ITEMS: [(&str, &str); 6] = [
 /// Kept so a language change relabels the menu without rebuilding the tray.
 struct Items(Vec<(&'static str, MenuItem<Wry>)>);
 
-/// "Update Day to X…": in the menu only while `version` is set.
+/// "Update Coucou to X…": in the menu only while `version` is set.
 struct UpdateItem {
     menu: Menu<Wry>,
     item: MenuItem<Wry>,
@@ -34,7 +34,7 @@ struct UpdateItem {
 }
 
 fn update_label(version: &str) -> String {
-    tf("Update Day to {version}…", &[("version", version)])
+    tf("Update Coucou to {version}…", &[("version", version)])
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<()> {
@@ -52,28 +52,16 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
     let update = MenuItem::with_id(app, "update", "", true, None::<&str>)?;
     app.manage(UpdateItem { menu: menu.clone(), item: update, version: Mutex::new(None) });
 
-    let mut builder = TrayIconBuilder::with_id("Day")
-        .tooltip("Day")
+    let mut builder = TrayIconBuilder::with_id("coucou")
+        .tooltip("Coucou")
         .menu(&menu)
         .on_menu_event(|app: &AppHandle, event| match event.id.as_ref() {
             "quit" => app.exit(0),
             "settings" => crate::show_settings_window(app),
-            // "Open Day" opens the Dynamic Island
-            "open" => {
-                let _ = app.emit_to(WINDOW_LABEL, "tray", "open");
-            }
+            // The Coucou window: dictation, notes and every setting.
+            "open" => crate::show_hub(app, None),
             id => {
                 let _ = app.emit_to(WINDOW_LABEL, "tray", id.to_string());
-            }
-        })
-        .on_tray_icon_event(|tray, event| {
-            if let tauri::tray::TrayIconEvent::Click {
-                button: tauri::tray::MouseButton::Left,
-                button_state: tauri::tray::MouseButtonState::Up,
-                ..
-            } = event
-            {
-                let _ = tray.app_handle().emit_to(WINDOW_LABEL, "tray", "open");
             }
         });
 
@@ -100,7 +88,7 @@ pub fn retitle(app: &AppHandle) {
     }
 }
 
-/// Shows "Update Day to `version`…" right under Open, or takes it out (None).
+/// Shows "Update Coucou to `version`…" right under Open, or takes it out (None).
 pub fn set_update(app: &AppHandle, version: Option<&str>) {
     let Some(update) = app.try_state::<UpdateItem>() else { return };
     let was_shown = {
@@ -125,10 +113,10 @@ pub fn set_update(app: &AppHandle, version: Option<&str>) {
     }
 }
 
-/// Day's update blue, #3B82F6, the colour of Day while a new version waits.
+/// Coucou's update blue, #3B82F6, the colour of Mochi while a new version waits.
 const UPDATE_BLUE: [f32; 3] = [59.0, 130.0, 246.0];
 
-/// The tray Day in the update blue: the light body takes the blue and keeps its
+/// The tray Mochi in the update blue: the light body takes the blue and keeps its
 /// shading, the dark outline and eyes stay as they are, transparency untouched.
 pub fn tint_blue(rgba: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(rgba.len());
@@ -146,10 +134,10 @@ pub fn tint_blue(rgba: &[u8]) -> Vec<u8> {
 }
 
 /// The island says whether a new version waits (consent, newer, not put off with
-/// Later): blue Day in the tray, or the usual one.
+/// Later): blue Mochi in the tray, or the usual one.
 #[tauri::command]
 pub fn tray_update_hint(app: AppHandle, on: bool) {
-    let Some(tray) = app.tray_by_id("Day") else { return };
+    let Some(tray) = app.tray_by_id("coucou") else { return };
     let Some(base) = app.default_window_icon() else { return };
     let icon = if on {
         Image::new_owned(tint_blue(base.rgba()), base.width(), base.height())
@@ -168,7 +156,7 @@ mod tests {
         let px = [
             245, 240, 235, 255, // the off-white body
             10, 10, 10, 255, // the outline
-            250, 250, 250, 0, // transparent around Day
+            250, 250, 250, 0, // transparent around Mochi
         ];
         let out = tint_blue(&px);
         let body = &out[0..4];

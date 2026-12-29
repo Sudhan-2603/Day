@@ -1,11 +1,11 @@
-cask "Day" do
-  version "0.6.0"
-  sha256 "00b47d90cc9c61b62fd3e235ab0f1963a1498d42e2e78cd8de308bd418e8d3a5"
+cask "coucou" do
+  version "0.10.0"
+  sha256 "8f93e470e05a089bb351de2ee057c43a9cf35d23bd8e12f22fd3a5cc480269f9"
 
-  url "https://github.com/Sudhan-2603/Day/releases/download/v#{version}/Day.zip"
-  name "Day"
+  url "https://github.com/Louis-CFM/coucou/releases/download/v#{version}/Coucou.zip"
+  name "Coucou"
   desc "Notch companion that keeps an eye on your AI coding agents"
-  homepage "https://github.com/Sudhan-2603/Day"
+  homepage "https://github.com/Louis-CFM/coucou"
 
   # Only the Mac's tags (vX.Y.Z): windows-v…, linux-v… and android-v… are other apps.
   livecheck do
@@ -14,16 +14,16 @@ cask "Day" do
     strategy :github_releases
   end
 
-  # Day updates itself from the notch: brew leaves the installed app alone.
+  # Coucou updates itself from the notch: brew leaves the installed app alone.
   auto_updates true
   depends_on macos: :sequoia
 
-  app "Day.app"
+  app "Coucou.app"
 
   uninstall quit: "fr.louisraille.NotchBuddy"
 
   zap trash: [
-    "~/Library/Application Support/Day",
+    "~/Library/Application Support/Coucou",
     "~/Library/Application Support/NotchBuddy",
     "~/Library/Preferences/fr.louisraille.NotchBuddy.plist",
   ]

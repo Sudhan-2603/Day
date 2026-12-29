@@ -1,7 +1,7 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.PlanText
-import com.Day.android.link.PlanWindow
+import com.coucou.android.core.PlanText
+import com.coucou.android.link.PlanWindow
 import java.time.ZoneId
 import java.util.Locale
 import org.junit.Assert.assertEquals

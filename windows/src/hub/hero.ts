@@ -1,17 +1,17 @@
-// The coloured band on top of each page of the Day window: a deep black
+// The coloured band on top of each page of the Coucou window: a deep black
 // with the page's colour breathing in a corner, particles that drift all the
-// time and move away from the pointer, and the page's little Days walking on
+// time and move away from the pointer, and the page's little Mochis walking on
 // its floor — they hop, look around, wave, and react when poked. Also the
-// glowing cards and the Days of empty pages. Port of FlowHubDays.swift.
+// glowing cards and the Mochis of empty pages. Port of FlowHubMochis.swift.
 //
 // One animation loop draws every live canvas; it stops when none is left or
 // the window is hidden, so a hidden window costs nothing, and skips the ones
 // scrolled out of sight.
 
-import { BotEngine, hexToRGB } from "../Day/engine";
-import { onScreen, shouldAnimate } from "./frames";
+import { BotEngine, hexToRGB } from "../mochi/engine";
+import { frameDue, frameInterval, onScreen, shouldAnimate } from "./frames";
 import type { BotEmoteName, BotStateName } from "../core/layout";
-import type { Outfit } from "../Day/wardrobe";
+import type { Outfit } from "../mochi/wardrobe";
 
 interface Animated {
   el: HTMLCanvasElement;
@@ -28,8 +28,10 @@ let fallback: number | null = null;
 /** No animation frame came after the last ask: the timer drives the loop. */
 let starved = false;
 let last = performance.now();
+/** When the last frame was drawn: frames in between are skipped (`frameDue`). */
+let lastDrawn = -Infinity;
 const start = performance.now();
-/** The Day window is on screen, as Rust last said (`setWindowShown`). */
+/** The Coucou window is on screen, as Rust last said (`setWindowShown`). */
 let windowShown = true;
 
 function running(): boolean {
@@ -45,7 +47,13 @@ function loop(now: number) {
     window.clearTimeout(fallback);
     fallback = null;
   }
-  const dt = Math.min(0.05, (now - last) / 1000);
+  if (!frameDue(now, lastDrawn, frameInterval(document.hasFocus?.() ?? true))) {
+    if (running()) ask();
+    return;
+  }
+  lastDrawn = now;
+  // Up to 0.12 s, so the walks and the drift keep their speed at 10 frames a second.
+  const dt = Math.min(0.12, (now - last) / 1000);
   last = now;
   const t = (now - start) / 1000;
   stepVoice(dt, now);
@@ -100,6 +108,11 @@ export function setWindowShown(shown: boolean) {
     if (fallback !== null) window.clearTimeout(fallback);
     frame = null;
     fallback = null;
+    // Free GPU/RAM backing stores while the Settings/Hub window is hidden.
+    for (const a of live) {
+      if (a.el.width !== 0) a.el.width = 0;
+      if (a.el.height !== 0) a.el.height = 0;
+    }
   }
   wake();
 }
@@ -126,13 +139,31 @@ function stepVoice(dt: number, now: number) {
   if (voice < 0.001) voice = 0;
 }
 
+/** Mochi's springs (the mouth's ω₀ is 2π/0.25) need steps under 0.08 s: a
+ *  frame drawn behind other windows (10 a second) is stepped in pieces. */
+function stepEngine(engine: BotEngine, dt: number) {
+  const MAX_STEP = 1 / 30;
+  for (let left = dt; left > 1e-6; left -= MAX_STEP) engine.update(Math.min(left, MAX_STEP));
+}
+
 function add(a: Animated) {
   live.add(a);
   wake();
 }
 
+/** A canvas of a page's own (Mochi's room), drawn by the same loop: only while
+ *  the window shows, and not while it is scrolled out of sight. */
+export function animate(el: HTMLCanvasElement, draw: (dt: number, t: number) => void) {
+  add({ el, draw });
+}
+
+/** The Coucou window is on screen, as Rust last said. */
+export function windowIsShown(): boolean {
+  return windowShown;
+}
+
 function fit(canvas: HTMLCanvasElement): { w: number; h: number; ctx: CanvasRenderingContext2D | null } {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1);
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -183,7 +214,7 @@ export function backdrop(canvas: HTMLCanvasElement, color: string, pointerFrom: 
   pointerFrom.addEventListener("pointerleave", () => (pointer = null));
 
   const seed = (w: number, h: number) => {
-    const count = Math.round(Math.min(90, Math.max(24, (w * h) / 2600)));
+    const count = Math.round(Math.min(45, Math.max(16, (w * h) / 4800)));
     particles = Array.from({ length: count }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
@@ -267,9 +298,9 @@ export function backdrop(canvas: HTMLCanvasElement, color: string, pointerFrom: 
   });
 }
 
-// ── The Days ────────────────────────────────────────────────────────────────
+// ── The Mochis ────────────────────────────────────────────────────────────────
 
-export interface DaySpec {
+export interface MochiSpec {
   color: string;
   /** Body width in CSS pixels. */
   size: number;
@@ -294,15 +325,15 @@ class Walker {
   nextEvent = 2 + Math.random() * 4;
   waving = 0;
 
-  constructor(public spec: DaySpec) {
+  constructor(public spec: MochiSpec) {
     this.engine.bodyColor = hexToRGB(spec.color);
     this.engine.setState(spec.state ?? "idle", true);
     if (spec.outfit && spec.outfit !== "none") this.engine.setOutfit(spec.outfit, false);
   }
 }
 
-/** The page's Days on the band's floor, in the right part of `canvas`. */
-export function troupe(canvas: HTMLCanvasElement, cast: DaySpec[], width: number) {
+/** The page's Mochis on the band's floor, in the right part of `canvas`. */
+export function troupe(canvas: HTMLCanvasElement, cast: MochiSpec[], width: number) {
   const walkers = cast.map((spec) => new Walker(spec));
   let pointer: { x: number; y: number } | null = null;
   let placed = false;
@@ -381,7 +412,7 @@ export function troupe(canvas: HTMLCanvasElement, cast: DaySpec[], width: number
           w.engine.lookX = w.dir * 0.5;
           w.engine.lookY = 0.1 + 0.1 * Math.sin(t + w.spec.start * 7);
         }
-        w.engine.update(dt);
+        stepEngine(w.engine, dt);
         // `size` is the drawing's square, as on the Mac; the body is about 0.68 of it.
         const box = s;
         const floor = ch - 8;
@@ -399,8 +430,8 @@ export function troupe(canvas: HTMLCanvasElement, cast: DaySpec[], width: number
   });
 }
 
-/** One Day alone (the sidebar's logo, an empty page). */
-export function liveDay(canvas: HTMLCanvasElement, color = "#F5F6F8", state: BotStateName = "idle") {
+/** One Mochi alone (the sidebar's logo, an empty page). */
+export function liveMochi(canvas: HTMLCanvasElement, color = "#F5F6F8", state: BotStateName = "idle") {
   const engine = new BotEngine();
   engine.bodyColor = hexToRGB(color);
   engine.setState(state, true);
@@ -419,7 +450,7 @@ export function liveDay(canvas: HTMLCanvasElement, color = "#F5F6F8", state: Bot
         engine.lookX = Math.max(-1, Math.min(1, mouse.x / 300));
         engine.lookY = Math.max(-1, Math.min(1, mouse.y / 300));
       }
-      engine.update(dt);
+      stepEngine(engine, dt);
       ctx.clearRect(0, 0, w, h);
       engine.draw(ctx, w, h);
     },
@@ -431,10 +462,10 @@ export function liveDay(canvas: HTMLCanvasElement, color = "#F5F6F8", state: Bot
 
 export interface Theme {
   color: string;
-  cast: DaySpec[];
+  cast: MochiSpec[];
 }
 
-const m = (color: string, size: number, start: number, extra: Partial<DaySpec> = {}): DaySpec => ({
+const m = (color: string, size: number, start: number, extra: Partial<MochiSpec> = {}): MochiSpec => ({
   color, size, start, ...extra,
 });
 
@@ -446,6 +477,7 @@ export const THEMES: Record<string, Theme> = {
   snippets: { color: "#F7B32B", cast: [m("#F7B32B", 56, 0.15, { state: "working" }), m("#FB923C", 46, 0.6), m("#F5F6F8", 40, 0.95)] },
   styles: { color: "#F472B6", cast: [m("#F472B6", 60, 0.25, { outfit: "sunglasses" }), m("#F5F6F8", 48, 0.7, { outfit: "bow" }), m("#22D3EE", 42, 1, { outfit: "partyHat" })] },
   flowsettings: { color: "#8E939C", cast: [m("#F5F6F8", 56, 0.3), m("#8E939C", 46, 0.95, { state: "sleeping", roams: false })] },
+  room: { color: "#A78BFA", cast: [m("#A78BFA", 54, 0.35, { state: "sleeping", roams: false }), m("#F5F6F8", 46, 0.9)] },
   general: { color: "#8E939C", cast: [m("#F5F6F8", 60, 0.4, { outfit: "scarf" }), m("#FB923C", 46, 0.85)] },
   pills: {
     color: "#F5A524",
@@ -464,21 +496,54 @@ export const THEMES: Record<string, Theme> = {
   mailRules: { color: "#34D399", cast: [m("#34D399", 56, 0.3, { outfit: "roundGlasses" }), m("#8E939C", 46, 0.85)] },
   mailBanned: { color: "#FF453A", cast: [m("#FF453A", 54, 0.25, { outfit: "sunglasses" }), m("#F5F6F8", 44, 0.8, { state: "sleeping", roams: false })] },
   mailVIP: { color: "#F5A524", cast: [m("#F5A524", 60, 0.3, { outfit: "crown" }), m("#2F8CFF", 46, 0.85)] },
+  mochisTeam: {
+    color: "#F472B6",
+    cast: [m("#F472B6", 58, 0.15, { state: "working" }), m("#3B9EFF", 50, 0.45, { outfit: "beanie" }), m("#34D399", 46, 0.72), m("#F5A524", 42, 0.95, { outfit: "crown" })],
+  },
+  mochisResults: { color: "#34D399", cast: [m("#34D399", 58, 0.3, { outfit: "roundGlasses" }), m("#F5F6F8", 46, 0.85, { state: "thinking", roams: false })] },
+  mochisCloud: { color: "#60A5FA", cast: [m("#60A5FA", 58, 0.25), m("#F5F6F8", 46, 0.7, { state: "sleeping", roams: false }), m("#A78BFA", 40, 1)] },
+  memorySearch: { color: "#A78BFA", cast: [m("#A78BFA", 60, 0.25, { outfit: "roundGlasses", state: "thinking" }), m("#F5F6F8", 46, 0.8)] },
+  memoryRecurrences: { color: "#22D3EE", cast: [m("#22D3EE", 56, 0.2), m("#A78BFA", 48, 0.55), m("#22D3EE", 40, 0.9)] },
+  clips: { color: "#F7B32B", cast: [m("#F7B32B", 56, 0.25, { state: "working" }), m("#F5F6F8", 46, 0.8, { outfit: "beanie" })] },
+  memoryUsage: { color: "#34D399", cast: [m("#34D399", 58, 0.3, { state: "working" }), m("#F5F6F8", 46, 0.85)] },
+  memorySettings: { color: "#8E939C", cast: [m("#A78BFA", 54, 0.3), m("#8E939C", 46, 0.9, { state: "sleeping", roams: false })] },
+  plans: {
+    color: "#C084FC",
+    cast: [m("#34D399", 46, 0.1), m("#60A5FA", 50, 0.38), m("#C084FC", 56, 0.66, { outfit: "crown" }), m("#F5A524", 46, 0.94, { outfit: "sunglasses" })],
+  },
 };
 
-/** Replaced hub-hero: clean section header showing that section name only. */
-export function hero(_page: string, title: string, _subtitle: string | null, actions: HTMLElement[] = [], _compact = false): HTMLElement {
+/** The band itself: title, line, actions, and the Mochis. */
+export function hero(page: string, title: string, subtitle: string | null, actions: HTMLElement[] = [], compact = false): HTMLElement {
+  const theme = THEMES[page] ?? THEMES.general;
   const el = document.createElement("div");
-  el.className = "hub-section-header";
+  el.className = compact ? "hub-hero compact" : "hub-hero";
+  el.style.setProperty("--hero-line", rgba(theme.color, 0.16));
+  el.style.setProperty("--hero-glow", rgba(theme.color, 0.3));
+  el.style.setProperty("--hero-tint", rgba(theme.color, 0.1));
+  const back = document.createElement("canvas");
+  back.className = "backdrop";
+  const mochis = document.createElement("canvas");
+  mochis.className = "troupe";
+  const copy = document.createElement("div");
+  copy.className = "copy";
   const h1 = document.createElement("h1");
   h1.textContent = title;
-  el.append(h1);
+  copy.append(h1);
+  if (subtitle) {
+    const p = document.createElement("p");
+    p.textContent = subtitle;
+    copy.append(p);
+  }
   if (actions.length) {
     const row = document.createElement("div");
     row.className = "actions";
     row.append(...actions);
-    el.append(row);
+    copy.append(row);
   }
+  el.append(back, mochis, copy);
+  backdrop(back, theme.color, el);
+  troupe(mochis, theme.cast, compact ? 280 : 340);
   return el;
 }
 
@@ -498,7 +563,7 @@ export function glowCard(color: string, ...content: (HTMLElement | string)[]): H
   return el;
 }
 
-/** An empty page: a Day asleep, and a line. */
+/** An empty page: a Mochi asleep, and a line. */
 export function emptyState(text: string, state: BotStateName = "sleeping", color = "#F5F6F8"): HTMLElement {
   const el = document.createElement("div");
   el.className = "hub-empty";
@@ -506,6 +571,6 @@ export function emptyState(text: string, state: BotStateName = "sleeping", color
   const p = document.createElement("div");
   p.textContent = text;
   el.append(canvas, p);
-  liveDay(canvas, color, state);
+  liveMochi(canvas, color, state);
   return el;
 }

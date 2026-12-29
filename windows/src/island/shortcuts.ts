@@ -23,12 +23,12 @@ export interface ShortcutHost {
   emote(name: BotEmoteName): void;
   setPinned(on: boolean): void;
   /** Gives the island the keyboard, so the in-island keys work (Mac: makeKey). */
-  takeKeyboard(): void;
+  grabKeyboard(): void;
   /** The wardrobe from any state, or back if it is open (Island.wardrobeAnywhere). */
   wardrobeAnywhere(): void;
-  /** False where Day can't leave the island (GNOME on Wayland). */
+  /** False where Mochi can't leave the island (GNOME on Wayland). */
   canLeaveIsland(): boolean;
-  /** Day out to the desktop, or home (DesktopDayController.flyOutOrHome). */
+  /** Mochi out to the desktop, or home (DesktopMochiController.flyOutOrHome). */
   flyOutOrHome(): void;
   /** Hands Ctrl+O / Ctrl+E to the view on screen (the Mac posts notifications). */
   viewCommand(command: ViewCommand): void;
@@ -56,7 +56,7 @@ export function runGlobalShortcut(host: ShortcutHost, action: string, resume: ()
         resume();
         // A waiting card is what the island opens on (State.defaultView).
         host.alert(State.defaultView());
-        host.takeKeyboard();
+        host.grabKeyboard();
       }
       break;
 
@@ -74,14 +74,14 @@ export function runGlobalShortcut(host: ShortcutHost, action: string, resume: ()
         resume();
         State.setFocus(pending.pillId);
         host.alert(pending.questions ? "question" : "approval");
-        host.takeKeyboard();
+        host.grabKeyboard();
       } else if (asking) {
         resume();
         State.setFocus(asking.id);
         host.alert("question");
-        host.takeKeyboard();
+        host.grabKeyboard();
       } else {
-        // Nothing is waiting: Day says so.
+        // Nothing is waiting: Mochi says so.
         host.emote("annoyed");
         Sound.play("error");
       }
@@ -121,14 +121,14 @@ export function runGlobalShortcut(host: ShortcutHost, action: string, resume: ()
     }
 
     // The Mac's ⌃⌥D. Sending him out lifts Pause, as the other shortcuts do;
-    // where he can't leave the island, Day says so.
+    // where he can't leave the island, Mochi says so.
     case "desktopToggle":
       if (!host.canLeaveIsland()) {
         host.emote("annoyed");
         Sound.play("error");
         break;
       }
-      if (!State.DayOnDesktop) resume();
+      if (!State.mochiOnDesktop) resume();
       host.flyOutOrHome();
       break;
 
@@ -191,7 +191,7 @@ function inTextField(target: EventTarget | null): boolean {
 export function registerShortcutHandlers(host: ShortcutHost, resume: () => void) {
   void onEvent<string>("shortcut", (action) => runGlobalShortcut(host, action, resume));
   // The wardrobe shortcut comes as its own event (shortcuts.rs): it opens the
-  // wardrobe (Day/wardrobe.ts, views/wardrobe.ts), or closes it again.
+  // wardrobe (mochi/wardrobe.ts, views/wardrobe.ts), or closes it again.
   void onEvent<null>("open-wardrobe", () => {
     resume();
     host.wardrobeAnywhere();

@@ -1,4 +1,4 @@
-package com.Day.android.app
+package com.coucou.android.app
 
 import android.app.Activity
 import android.hardware.biometrics.BiometricManager

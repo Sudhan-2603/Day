@@ -1,9 +1,9 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.HomeText
-import com.Day.android.core.ToolLabels
-import com.Day.android.link.SessionInfo
-import com.Day.android.Day.BotState
+import com.coucou.android.core.HomeText
+import com.coucou.android.core.ToolLabels
+import com.coucou.android.link.SessionInfo
+import com.coucou.android.mochi.BotState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

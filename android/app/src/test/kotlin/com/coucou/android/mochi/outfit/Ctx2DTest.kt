@@ -1,4 +1,4 @@
-package com.Day.android.Day.outfit
+package com.coucou.android.mochi.outfit
 
 import kotlin.math.PI
 import kotlin.math.abs

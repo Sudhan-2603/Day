@@ -1,8 +1,8 @@
 import Foundation
 
-// "What's new" after Day updated itself (GitHub build): once, in the notch, what the version
+// "What's new" after Coucou updated itself (GitHub build): once, in the notch, what the version
 // brings (Resources/whats-new.json, one entry per release, in every language), then what you did
-// with Day so far, from what is already on this Mac (nothing is sent anywhere). Pure Foundation
+// with Coucou so far, from what is already on this Mac (nothing is sent anywhere). Pure Foundation
 // so tests/WhatsNewTests.swift checks the rules: which entry, which language, fresh install or
 // update, which numbers are worth showing.
 
@@ -34,7 +34,7 @@ enum WhatsNew {
 
     // MARK: - When
 
-    /// Show it when the running version is newer than the last one this Mac saw. Day 0.5.2 and
+    /// Show it when the running version is newer than the last one this Mac saw. Coucou 0.5.2 and
     /// earlier kept no version: then an install that was used before counts as an update, a new
     /// one (nothing used yet) doesn't.
     static func shouldShow(lastSeen: String?, current: String, usedBefore: Bool) -> Bool {
@@ -83,7 +83,7 @@ enum WhatsNew {
 
     static func symbol(_ icon: String) -> String { symbols[icon] ?? "sparkles" }
 
-    // MARK: - Your Day so far
+    // MARK: - Your Coucou so far
 
     struct Stats: Equatable, Sendable {
         var sessions = 0
@@ -115,8 +115,11 @@ enum WhatsNew {
 
     // MARK: - Links
 
-    /// "Buy Day a coffee": the same Stripe page as Day's site and README.
+    /// "Buy Mochi a coffee": the same Stripe page as coucou's site and README.
     static let coffeeURL = URL(string: "https://buy.stripe.com/dRm6oGbfa7Kqcqs0hxes003")!
+
+    /// Botan, Mochi out of the notch: the founders list on louisraille.fr (same link as coucou's site).
+    static let botanURL = URL(string: "https://louisraille.fr/botan")!
 
     static func releasePage(_ version: String) -> URL {
         URL(string: "https://github.com/\(MacUpdate.owner)/\(MacUpdate.repo)/releases/tag/v\(version)")!

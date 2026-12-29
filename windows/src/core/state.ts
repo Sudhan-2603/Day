@@ -1,7 +1,7 @@
 // App state — mirror of AppState.swift (the parts the island needs).
 
 import type { BotEmoteName, BotStateName, IslandMode, IslandViewName } from "./layout";
-import type { EyeShape } from "../Day/engine";
+import type { EyeShape } from "../mochi/engine";
 import {
   DEFAULT_MAIN_PILL, HOST_OS, availablePills, orderPills, pillDefinition, sanitizeDeclared,
   toggleDeclared, type HostOs, type PillDefinition,
@@ -10,9 +10,10 @@ import type { CodexPlanUsage, PlanUsage } from "./plan";
 import type { ProviderId } from "./providers";
 import type { FileDiff } from "./diff";
 import type { Bindings } from "./shortcuts";
-import { DEFAULT_OUTFIT, type Outfit } from "../Day/wardrobe";
+import { DEFAULT_OUTFIT, type Outfit } from "../mochi/wardrobe";
 import { pillColor } from "./pill-colors";
 import { Spotify, musicPlaying } from "./spotify";
+import { YandexMusic, yandexMusicPlaying } from "./yandex-music";
 
 export type AgentSource = "claudeCode" | "n8n" | "agent";
 export type PillBadge = "approval" | "finished" | "error";
@@ -107,6 +108,8 @@ export interface Settings {
   alertsFromAllPills: boolean;
   /** Date and time in the middle of the compact island. */
   showClock: boolean;
+  /** A click on an agent's pill brings its terminal or editor forward too. */
+  clickOpensWindow: boolean;
   /** What the closed island shows at the top of the screen (see core/closed.ts). */
   closedIsland: string;
   absenceInterval: number;
@@ -124,7 +127,7 @@ export interface Settings {
   showPlanInNotch: boolean;
   /** Show the Claude plan percentage in the compact island next to the agent dots. */
   showPlanInCompactIsland: boolean;
-  /** Day's status line relay is installed in Claude Code's settings. */
+  /** Coucou's status line relay is installed in Claude Code's settings. */
   planRelayInstalled: boolean;
   /** Show the Codex plan pill in the island's header. */
   showCodexPlanInNotch: boolean;
@@ -141,34 +144,36 @@ export interface Settings {
   /** Global shortcuts the user changed, by action id (see core/shortcuts.ts). */
   shortcuts: Bindings;
   /**
-   * Day's outfit: "auto" (dresses for the season), "none" or an outfit id.
-   * Same raw values as the Mac's "DayOutfit"; read it through parseOutfit.
+   * Mochi's outfit: "auto" (dresses for the season), "none" or an outfit id.
+   * Same raw values as the Mac's "mochiOutfit"; read it through parseOutfit.
    */
-  DayOutfit: string;
+  mochiOutfit: string;
   /**
-   * A colour of the user's own for a pill's Day, by pill ID ("#RRGGBB").
+   * A colour of the user's own for a pill's Mochi, by pill ID ("#RRGGBB").
    * Empty means the catalog's colours; read it through core/pill-colors.ts.
    * Same key and values as the Mac's "pillColors".
    */
   pillColors: Record<string, string>;
   /**
-   * Interface language: "" follows the system (when Day has its language,
+   * Interface language: "" follows the system (when Coucou has its language,
    * else English), or one of src/i18n's ten codes ("fr", "pt-BR", "zh-Hans"…).
    */
   language: string;
   /**
-   * The phone link for Day for Android is on. Rust owns it (only the switch in
+   * The phone link for Coucou for Android is on. Rust owns it (only the switch in
    * Settings → Android phone turns it on): whatever the page sends back is ignored.
    */
   phoneLink?: boolean;
+  /** Coucou wakes coucou-brain every 15 minutes (Memory › Sources); Rust owns it. */
+  brainWake?: boolean;
   /** The phone may chat through this computer's API keys. Rust owns it too. */
   phoneChat?: boolean;
   /** The phone may see session details (steps, last line, folder name, colour). Rust owns it too. */
   phoneDetails?: boolean;
   /** Which models the phone may use, "provider/model". Rust owns it too. */
   phoneChatModels?: string[];
-  /** Day on the desktop. Rust owns it: whatever the page sends back is ignored. */
-  desktopDay?: {
+  /** Mochi on the desktop. Rust owns it: whatever the page sends back is ignored. */
+  desktopMochi?: {
     onDesktop: boolean;
     spot: { x: number; y: number; space: string } | null;
   };
@@ -181,7 +186,8 @@ export const DEFAULT_SETTINGS: Settings = {
   openOnHover: false,
   alertsFromAllPills: false,
   showClock: false,
-  closedIsland: "Day",
+  clickOpensWindow: false,
+  closedIsland: "mochi",
   absenceInterval: 180,
   activeIntegrations: [
     "integration_resend", "integration_n8n", "integration_vercel", "integration_github",
@@ -202,7 +208,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lmstudioUrl: "",
   customUrl: "",
   shortcuts: {},
-  DayOutfit: DEFAULT_OUTFIT,
+  mochiOutfit: DEFAULT_OUTFIT,
   pillColors: {},
   language: "",
 };
@@ -268,19 +274,15 @@ class AppState {
   /** Rows in the list on screen, 0 when there is none (AppState.cardItemCount). */
   cardItemCount = 0;
   /**
-   * Day is out of the island — on the desktop, flying, or being dragged
-   * there — so the island's own Day is hidden (AppState.DayOnDesktop).
+   * Mochi is out of the island — on the desktop, flying, or being dragged
+   * there — so the island's own Mochi is hidden (AppState.mochiOnDesktop).
    */
-  DayOnDesktop = false;
+  mochiOnDesktop = false;
 
-  /** Outfit shown on Day while the pointer rests on a wardrobe button. */
+  /** Outfit shown on Mochi while the pointer rests on a wardrobe button. */
   wardrobePreview: Outfit | null = null;
 
-  botStyle: "circle" | "classic" | "minimal" = "circle";
-  botColor: string | null = null;
-  showIslandWindowControls = false;
-
-  /** Module toggles for System Access features. */
+  /** Module toggles for Day's System Access features. */
   systemAccessModules: {
     clipboard: boolean;
     audio: boolean;
@@ -315,29 +317,7 @@ class AppState {
     this.notify();
   }
 
-  /** Custom static placement position for Island when user manually drags it */
-  customIslandPos: { x: number; y: number } | null = (() => {
-    try {
-      if (typeof localStorage !== "undefined") {
-        const saved = localStorage.getItem("Day_custom_island_pos");
-        if (saved) return JSON.parse(saved);
-      }
-    } catch {}
-    return null;
-  })();
-
-  saveCustomIslandPos(pos: { x: number; y: number } | null) {
-    this.customIslandPos = pos;
-    try {
-      if (typeof localStorage !== "undefined") {
-        if (pos) localStorage.setItem("Day_custom_island_pos", JSON.stringify(pos));
-        else localStorage.removeItem("Day_custom_island_pos");
-      }
-    } catch {}
-    this.notify();
-  }
-
-  /** True when the device has no internet connection (navigator.onLine === false). */
+  /** True when the device reports no internet connection. */
   isOffline = typeof navigator !== "undefined" && typeof navigator.onLine === "boolean" ? !navigator.onLine : false;
 
   lastActivity = performance.now();
@@ -367,9 +347,14 @@ class AppState {
     return this.stateOverride ?? this.focusTask?.state ?? "idle";
   }
 
-  /** Spotify plays on a declared pill: Day dances (Linux; never on Windows yet). */
+  /** Spotify plays on a declared pill: Mochi dances (Linux; never on Windows yet). */
   get spotifyPlaying(): boolean {
     return musicPlaying(Spotify.state, sanitizeDeclared(this.settings, this.os).activeIntegrations);
+  }
+
+  /** Yandex Music plays on a declared pill: Mochi dances (Windows only). */
+  get yandexMusicPlaying(): boolean {
+    return yandexMusicPlaying(YandexMusic.state, sanitizeDeclared(this.settings, this.os).activeIntegrations);
   }
 
   get otherTasks(): AgentTask[] {

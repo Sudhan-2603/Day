@@ -1,10 +1,10 @@
-package com.Day.android.app
+package com.coucou.android.app
 
 import android.app.Application
 import android.content.Context
-import com.Day.android.core.Texts
+import com.coucou.android.core.Texts
 
-class DayApp : Application() {
+class CoucouApp : Application() {
     val model: AppModel by lazy { AppModel(this) }
 
     override fun attachBaseContext(base: Context) {

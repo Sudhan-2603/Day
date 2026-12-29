@@ -1,4 +1,4 @@
-package com.Day.android.link
+package com.coucou.android.link
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -15,7 +15,7 @@ class ProtocolRecapTest {
     }
 
     @Test fun theProjectIsAFolderNameEvenIfAPathWereSent() {
-        assertEquals("Day", recap(full.replace("}", ""","project":"/home/someone/private/Day"}"""))!!.project)
+        assertEquals("coucou", recap(full.replace("}", ""","project":"/home/someone/private/coucou"}"""))!!.project)
         assertNull(recap(full.replace("}", ""","project":"/"}"""))!!.project)
     }
 

@@ -1,7 +1,7 @@
-package com.Day.android.app
+package com.coucou.android.app
 
 import android.content.Context
-import com.Day.android.core.TeamChoice
+import com.coucou.android.core.TeamChoice
 
 /**
  * Which agents each Team widget shows: one choice per widget id, in this app's private preferences. It stays on the phone (no backup, nothing

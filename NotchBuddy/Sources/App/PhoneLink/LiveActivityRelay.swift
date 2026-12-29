@@ -3,18 +3,19 @@ import AppKit
 import CloudKit
 import Combine
 
-// MARK: - iPhone plan, step 8: Day leaves for the iPhone
+// MARK: - iPhone plan, step 8: Mochi leaves for the iPhone
 //
-// When the Mac locks while an agent is working, Day moves to the iPhone's
+// When the Mac locks while an agent is working, Mochi moves to the iPhone's
 // Dynamic Island and Lock Screen (a Live Activity), and comes back when the
 // Mac unlocks. Live Activity pushes need the APNs key, which can't ship in the
 // app, so they go through the user's relay (relay/ in this repo, a stateless
 // Cloudflare Worker). The iPhone's push tokens come from iCloud (`PhoneToken`
 // records, written by LiveActivityLink on the iPhone).
 //
-// Sent to the relay: the iPhone's token and DayActivityState (agent, state,
+// Sent to the relay: the iPhone's token and MochiActivityState (agent, state,
 // counts). Never a project name, a step, a command or a path.
-// Runs only while the Mac is locked with an agent going: lock notifications
+// Runs while the Mac is locked with an agent going (or, when set, as long as an
+// agent works, Mac unlocked too: the Botan app's way): lock notifications
 // and AppState changes, no timer at rest.
 
 @MainActor
@@ -25,15 +26,36 @@ final class LiveActivityRelay {
     /// Overrides the relay address (defaults write fr.louisraille.NotchBuddy phoneRelayURL <url>).
     static let relayURLKey = "phoneRelayURL"
     /// The deployed relay (relay/README.md).
-    static let defaultRelayURL = "https://Day-relay.raillelouis.workers.dev"
+    static let defaultRelayURL = "https://coucou-relay.raillelouis.workers.dev"
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+
+    /// Also while the Mac is unlocked: Mochi stays in the iPhone's Dynamic Island as long as an
+    /// agent works (the Botan app's way), not only while the Mac is locked.
+    static let unlockedKey = "iPhoneLiveActivityWhileUnlocked"
+    static var whileUnlocked: Bool { UserDefaults.standard.bool(forKey: unlockedKey) }
+
+    func setWhileUnlocked(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.unlockedKey)
+        guard cancellable != nil else { return }
+        if on {
+            unlockTask?.cancel(); unlockTask = nil
+            if startedAt == nil, let latest, latest.isActive { beginSoon(latest) }
+        } else if !locked, startedAt != nil {
+            finish(dismissAfter: 0)
+        }
+    }
+
+    /// The iPhone shows Mochi: the Mac is locked, or the user wants it there anyway.
+    private var showsOnPhone: Bool { locked || Self.whileUnlocked }
 
     private struct Phone {
         var env: String
         var startToken: String
         var updateToken: String
         var updatedAt: Date
+        /// The iPhone app's bundle id (empty: an older app, the relay's default).
+        var app: String = ""
     }
 
     private var database: CKDatabase { CKContainer(identifier: CloudProbe.containerID).privateCloudDatabase }
@@ -43,14 +65,14 @@ final class LiveActivityRelay {
     private var changeToken: CKServerChangeToken?
 
     private var locked = false
-    private var latest: DayActivityState?
+    private var latest: MochiActivityState?
     /// Set while a Live Activity runs on the iPhone(s).
     private var startedAt: Date?
     /// Sent with every push of an activity, so the iPhone shows the time since.
     private var activitySince: Int?
     /// The startedAt whose start push actually went out.
     private var startSent: Date?
-    private var sent: DayActivityState?
+    private var sent: MochiActivityState?
     private var sending = false
     private var retryTask: Task<Void, Never>?
     private var retries = 0
@@ -101,6 +123,8 @@ final class LiveActivityRelay {
                 MainActor.assumeIsolated { self?.stateChanged(lead) }
             }
         log(relayURL == nil ? "on, but no relay address yet (relay/README.md)" : "on")
+        // The iPhone's tokens, read now: a start must not wait for a whole iCloud read.
+        Task { await refreshPhones() }
     }
 
     func stop() {
@@ -130,8 +154,8 @@ final class LiveActivityRelay {
         } else {
             log("Mac unlocked")
             lockTask?.cancel(); lockTask = nil
-            guard startedAt != nil else { return }
-            // Day comes back to the notch, unless the Mac locks again within 30 s.
+            guard startedAt != nil, !Self.whileUnlocked else { return }
+            // Mochi comes back to the notch, unless the Mac locks again within 30 s.
             unlockTask = Task {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled, !locked else { return }
@@ -143,25 +167,27 @@ final class LiveActivityRelay {
 
     /// Starts right away when an agent needs you; otherwise once the Mac has
     /// stayed locked for 20 s.
-    private func beginSoon(_ state: DayActivityState) {
+    private func beginSoon(_ state: MochiActivityState) {
         if state.tone == "waiting" || state.tone == "question" {
             lockTask?.cancel(); lockTask = nil
             begin(state)
             return
         }
         guard lockTask == nil else { return }
+        // Mac unlocked (the Botan app's way): a shorter wait, still enough to skip 3-second turns.
+        let wait = locked ? 20 : 8
         lockTask = Task {
-            try? await Task.sleep(for: .seconds(20))
+            try? await Task.sleep(for: .seconds(wait))
             lockTask = nil
-            guard !Task.isCancelled, locked, startedAt == nil, let latest, latest.isActive else { return }
+            guard !Task.isCancelled, showsOnPhone, startedAt == nil, let latest, latest.isActive else { return }
             begin(latest)
         }
     }
 
-    private func stateChanged(_ lead: DayActivityState?) {
-        if lead?.tone != latest?.tone, let lead { log("phase: \(lead.agent) \(lead.statusText)\(locked ? "" : " (Mac unlocked, stays on the Mac)")") }
+    private func stateChanged(_ lead: MochiActivityState?) {
+        if lead?.tone != latest?.tone, let lead { log("phase: \(lead.agent) \(lead.statusText)\(showsOnPhone ? "" : " (Mac unlocked, stays on the Mac)")") }
         latest = lead
-        guard locked else { return }
+        guard showsOnPhone else { return }
         if startedAt == nil {
             if let lead, lead.isActive { beginSoon(lead) }
             return
@@ -171,11 +197,12 @@ final class LiveActivityRelay {
             doneTask?.cancel(); doneTask = nil
             flush()
         } else if doneTask == nil {
-            // Nothing going any more: show "done" for 10 minutes, then leave,
+            // Nothing going any more: show "done", then leave within a minute,
             // unless an agent starts again meanwhile.
             if lead != nil { flush() }
             doneTask = Task {
-                try? await Task.sleep(for: .seconds(10 * 60))
+                // The iPhone shows "Done" and ends it itself; this is for when it can't.
+                try? await Task.sleep(for: .seconds(60))
                 guard !Task.isCancelled else { return }
                 doneTask = nil
                 finish(dismissAfter: 0)
@@ -185,7 +212,7 @@ final class LiveActivityRelay {
 
     // MARK: Sending
 
-    private func begin(_ state: DayActivityState) {
+    private func begin(_ state: MochiActivityState) {
         guard !DemoEngine.shared.isActive else { return }
         let start = Date()
         activitySince = Int(start.timeIntervalSince1970)
@@ -193,13 +220,14 @@ final class LiveActivityRelay {
         sent = state
         retries = 0
         Task {
-            await refreshPhones()
+            // Tokens already read (at start or on the last push): leave at once. Otherwise read them.
+            if phones.values.allSatisfy({ $0.startToken.isEmpty }) { await refreshPhones() }
             // The Mac unlocked meanwhile: don't leave.
-            guard startedAt == start, locked else { return }
+            guard startedAt == start, showsOnPhone else { return }
             startSent = start
             let targets = phones.filter { !$0.value.startToken.isEmpty }
             if targets.isEmpty {
-                log("no iPhone token yet: open Day on the iPhone once, with Live Activities allowed")
+                log("no iPhone token yet: open Coucou on the iPhone once, with Live Activities allowed")
                 return
             }
             var reached = 0
@@ -209,9 +237,9 @@ final class LiveActivityRelay {
                 }
             }
             if reached > 0 {
-                log("Day left for the iPhone (\(state.agent), \(state.statusText))")
+                log("Mochi left for the iPhone (\(state.agent), \(state.statusText))")
             } else {
-                log("Day couldn't reach the iPhone (see the relay line above)")
+                log("Mochi couldn't reach the iPhone (see the relay line above)")
             }
         }
     }
@@ -266,7 +294,7 @@ final class LiveActivityRelay {
         sent = nil
         guard startSent == startedAt else {
             // The start never went out: nothing to end on the iPhone.
-            log("Day is back on the Mac")
+            log("Mochi is back on the Mac")
             return
         }
         Task {
@@ -281,7 +309,7 @@ final class LiveActivityRelay {
                 await post(event: "end", token: phone.updateToken, env: phone.env, state: last,
                            dismissAfter: dismissAfter, phoneID: id)
             }
-            log(dismissAfter == 0 ? "Day is back on the Mac" : "agents done, the iPhone shows it for \(dismissAfter / 60) min")
+            log(dismissAfter == 0 ? "Mochi is back on the Mac" : "agents done, the iPhone shows it for \(dismissAfter / 60) min")
         }
     }
 
@@ -308,7 +336,7 @@ final class LiveActivityRelay {
 
     /// Sends one push through the relay. Returns true when Apple accepted it.
     @discardableResult
-    private func post(event: String, token: String, env: String, state: DayActivityState,
+    private func post(event: String, token: String, env: String, state: MochiActivityState,
                       urgent: Bool = false, dismissAfter: Int? = nil, phoneID: String,
                       triedOtherEnv: Bool = false) async -> Bool {
         guard let url = relayURL else { return false }
@@ -316,6 +344,7 @@ final class LiveActivityRelay {
         if state.since == nil { state.since = activitySince }
         var body: [String: Any] = ["token": token, "env": env, "event": event, "urgent": urgent]
         if let dismissAfter { body["dismissAfter"] = dismissAfter }
+        if let app = phones[phoneID]?.app, !app.isEmpty { body["app"] = app }
         guard let stateData = try? JSONEncoder().encode(state),
               let stateObject = try? JSONSerialization.jsonObject(with: stateData) else { return false }
         body["state"] = stateObject
@@ -360,7 +389,9 @@ final class LiveActivityRelay {
         do {
             var more = true
             while more {
-                let changes = try await database.recordZoneChanges(inZoneWith: CloudProbe.zoneID, since: changeToken)
+                // Only the token fields: the zone also holds turns and services, which weigh a lot.
+                let changes = try await database.recordZoneChanges(inZoneWith: CloudProbe.zoneID, since: changeToken,
+                                                                   desiredKeys: ["env", "startToken", "updateToken", "updatedAt", "app"])
                 for (id, result) in changes.modificationResultsByID {
                     guard case .success(let mod) = result, mod.record.recordType == "PhoneToken" else { continue }
                     let record = mod.record
@@ -368,7 +399,8 @@ final class LiveActivityRelay {
                         env: record["env"] as? String ?? "production",
                         startToken: record.encryptedValues["startToken"] as? String ?? "",
                         updateToken: record.encryptedValues["updateToken"] as? String ?? "",
-                        updatedAt: record["updatedAt"] as? Date ?? .distantPast)
+                        updatedAt: record["updatedAt"] as? Date ?? .distantPast,
+                        app: record["app"] as? String ?? "")
                 }
                 for deletion in changes.deletions where deletion.recordType == "PhoneToken" {
                     phones[deletion.recordID.recordName] = nil
@@ -386,11 +418,11 @@ final class LiveActivityRelay {
     // MARK: State
 
     /// The most urgent session, as the iPhone's Live Activity shows it.
-    nonisolated static func leadState(tasks: [AgentTask], approval: ApprovalInfo?) -> DayActivityState? {
+    nonisolated static func leadState(tasks: [AgentTask], approval: ApprovalInfo?) -> MochiActivityState? {
         let ranked = tasks
             .filter { $0.source != .n8n && PillCatalog.isSession($0.id) }   // same sessions as SessionPublisher
             .map { task -> (AgentTask, Int) in
-                let urgency = DayActivityState.urgency(state: task.state,
+                let urgency = MochiActivityState.urgency(state: task.state,
                                                          waitingForOK: approval?.pillId == task.id,
                                                          hasQuestion: task.state == .question)
                 return (task, urgency)
@@ -398,14 +430,14 @@ final class LiveActivityRelay {
         guard let lead = ranked.min(by: { $0.1 < $1.1 }) else { return nil }
         let (task, urgency) = lead
         let others = ranked.filter { $0.0.id != task.id && $0.1 <= 3 }.count
-        return DayActivityState(
+        return MochiActivityState(
             pillId: task.id,
             agent: PillCatalog.definition(for: task.id)?.name ?? "Agent",
             color: task.color,
             state: (urgency == 0 ? BotState.approval : task.state).rawValue,
-            statusText: DayActivityState.statusText(state: task.state, urgency: urgency,
+            statusText: MochiActivityState.statusText(state: task.state, urgency: urgency,
                                                       stepIndex: task.stepIndex, stepCount: task.steps.count),
-            tone: DayActivityState.tone(urgency: urgency),
+            tone: MochiActivityState.tone(urgency: urgency),
             stepIndex: max(0, task.stepIndex),
             stepCount: task.steps.count,
             others: others,

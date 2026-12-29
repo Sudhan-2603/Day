@@ -4,7 +4,7 @@ import Combine
 
 // MARK: - Desktop bot view state
 
-/// Observable bridge so DesktopDayController can update view-level state without
+/// Observable bridge so DesktopMochiController can update view-level state without
 /// coupling to SwiftUI @State.
 @MainActor
 final class DesktopBotViewState: ObservableObject {
@@ -12,7 +12,7 @@ final class DesktopBotViewState: ObservableObject {
     @Published var isSleeping: Bool = false
     /// Pause entirely (screen sleep / lock).
     @Published var paused: Bool = false
-    /// Mouse is over Day's body — drives hover scale animation.
+    /// Mouse is over Mochi's body — drives hover scale animation.
     @Published var isHovered: Bool = false
     /// Bot center in the same coord space as AppState.mousePosition (DesktopSpace, y-down).
     /// Updated every poll frame; Canvas reads it inside TimelineView — @Published not needed.
@@ -21,15 +21,17 @@ final class DesktopBotViewState: ObservableObject {
 
 // MARK: - Desktop bot view
 
-/// Full Day character rendered inside the desktop floating panel.
+/// Full Mochi character rendered inside the desktop floating panel.
 struct DesktopBotView: View {
     @ObservedObject var appState: AppState
-    /// Engine owned by DesktopDayController; controller calls methods on it directly.
+    /// Engine owned by DesktopMochiController; controller calls methods on it directly.
     let engine: BotEngine
     @ObservedObject var viewState: DesktopBotViewState
 
     var body: some View {
-        TimelineView(.animation(paused: viewState.paused)) { timeline in
+        // 60 fps like the open island (see MochiFrameClock, #1116).
+        TimelineView(.animation(minimumInterval: MochiFrameClock.interval(fps: 60),
+                                paused: viewState.paused)) { timeline in
             Canvas { ctx, size in
                 _ = timeline.date   // force redraw every tick (see BotCanvasView)
 
@@ -38,7 +40,7 @@ struct DesktopBotView: View {
                 engine.lookY = -tanh((appState.mousePosition.y - viewState.lookOrigin.y) / 200)
                 engine.moodTarget = MachineVitals.shared.mood
 
-                // Desktop Day is always the "main" Day — always dressed
+                // Desktop Mochi is always the "main" Mochi — always dressed
                 engine.setOutfit(appState.resolvedOutfit, animated: true)
 
                 // Dance when music plays (same rules as compact mode)
@@ -47,7 +49,9 @@ struct DesktopBotView: View {
                     let music = appState.musicPlaying && appState.activeIntegrations.contains("integration_music")
                     let spotify = SpotifyController.shared.isPlaying
                         && appState.activeIntegrations.contains(SpotifyController.pillId)
-                    guard music || spotify else { return false }
+                    let yandex = YandexMusicController.shared.isPlaying
+                        && appState.activeIntegrations.contains(YandexMusicController.pillId)
+                    guard music || spotify || yandex else { return false }
                     let allowed: Set<BotState> = [.idle, .working, .thinking, .searching, .finished]
                     return allowed.contains(appState.effectiveState)
                     #else
@@ -55,7 +59,7 @@ struct DesktopBotView: View {
                     #endif
                 }()
                 engine.setDancing(dancing)
-                DayFrameClock.advance(engine)
+                MochiFrameClock.advance(engine)
 
                 var c = ctx
                 engine.applyDance(&c, size: size)
@@ -92,9 +96,9 @@ struct DesktopBotView: View {
     }
 }
 
-// MARK: - Desktop Day controller
+// MARK: - Desktop Mochi controller
 
-/// Manages the "Day on the desktop" floating panel.
+/// Manages the "Mochi on the desktop" floating panel.
 ///
 /// Life cycle:
 /// - **Install from drag**: `IslandWindowController.finishDrag` calls `install(ghostPanel:at:)`.
@@ -103,8 +107,8 @@ struct DesktopBotView: View {
 ///   `retractForAlert()` (panel gone, flag stays true) → both nil → `launchFlyIfNeeded()`.
 /// - **User flies home**: double-click → `flyHome()` → full teardown.
 @MainActor
-final class DesktopDayController {
-    static let shared = DesktopDayController()
+final class DesktopMochiController {
+    static let shared = DesktopMochiController()
     private init() {
         observeScreenSleep()
         observeScreenLock()
@@ -147,18 +151,18 @@ final class DesktopDayController {
     private var rightClickMonitor:   Any?
 
     // UserDefaults keys
-    private static let posXKey    = "desktopDayX"
-    private static let posYKey    = "desktopDayY"
-    private static let enabledKey = "DayOnDesktop"
+    private static let posXKey    = "desktopMochiX"
+    private static let posYKey    = "desktopMochiY"
+    private static let enabledKey = "mochiOnDesktop"
 
-    static let panelSize: CGFloat = DesktopDayLogic.panelSize
+    static let panelSize: CGFloat = DesktopMochiLogic.panelSize
 
     // MARK: - Keyboard shortcut toggle (⌃⌥D)
 
-    /// Fly Day to the desktop if not there, or bring him back if he is.
+    /// Fly Mochi to the desktop if not there, or bring him back if he is.
     func flyOutOrHome() {
         if phase == .home {
-            UserDefaults.standard.set(true, forKey: DesktopDayController.enabledKey)
+            UserDefaults.standard.set(true, forKey: DesktopMochiController.enabledKey)
             launchFlyIfNeeded()
         } else if phase == .onDesktop {
             flyHome()
@@ -167,11 +171,11 @@ final class DesktopDayController {
 
     // MARK: - Install (from drag-drop)
 
-    /// Promote `ghostPanel` (the drag ghost) or create a fresh panel as the desktop Day,
+    /// Promote `ghostPanel` (the drag ghost) or create a fresh panel as the desktop Mochi,
     /// centered on `screenPoint`. Called by `IslandWindowController.finishDrag`.
     func install(ghostPanel: NSPanel?, at screenPoint: NSPoint) {
         guard panel == nil, phase == .home else { ghostPanel?.close(); return }
-        let s = DesktopDayController.panelSize
+        let s = DesktopMochiController.panelSize
 
         let p: NSPanel
         if let ghost = ghostPanel {
@@ -199,10 +203,8 @@ final class DesktopDayController {
         hosting.autoresizingMask = [.width, .height]
         p.contentView = hosting
 
-        p.level = .floating
-        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        floatAboveWindows(p)
         p.ignoresMouseEvents = true
-        p.hidesOnDeactivate = false
         if !p.isVisible { p.orderFront(nil) }
 
         // Squash emote + sound on landing
@@ -220,12 +222,12 @@ final class DesktopDayController {
             Task { @MainActor in
                 self.panel = p
                 self.phase = .onDesktop
-                AppState.shared.DayOnDesktop = true
-                UserDefaults.standard.set(true, forKey: DesktopDayController.enabledKey)
+                AppState.shared.mochiOnDesktop = true
+                UserDefaults.standard.set(true, forKey: DesktopMochiController.enabledKey)
                 self.persistPosition()
                 // Alert may have fired during the animation (observeAlerts skipped: phase wasn't .onDesktop)
                 let alertNow = AppState.shared.pendingApproval != nil || AppState.shared.pendingQuestion != nil
-                if DesktopDayLogic.shouldRetractOnLanding(alertActive: alertNow) {
+                if DesktopMochiLogic.shouldRetractOnLanding(alertActive: alertNow) {
                     self.engine?.triggerEmote(.surprised)
                     self.phase = .retracting
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
@@ -250,7 +252,7 @@ final class DesktopDayController {
     /// Fly a new panel from the notch to the saved desktop position.
     /// Called by AppDelegate after `.greetComplete`, and by the alert-return path.
     func launchFlyIfNeeded() {
-        guard UserDefaults.standard.bool(forKey: DesktopDayController.enabledKey) else { return }
+        guard UserDefaults.standard.bool(forKey: DesktopMochiController.enabledKey) else { return }
         guard phase == .home else { return }
         guard panel == nil else { return }
         // Alert active: don't fly yet — park in .atNotchForAlert so observeAlerts restores us when it clears
@@ -260,7 +262,7 @@ final class DesktopDayController {
         }
 
         phase = .flyingOut
-        let s = DesktopDayController.panelSize
+        let s = DesktopMochiController.panelSize
         let startOrigin = IslandWindowController.homeOrigin(size: s)
         let target = loadSavedPosition()
 
@@ -285,7 +287,7 @@ final class DesktopDayController {
         p.alphaValue = 0
         p.orderFront(nil)
 
-        AppState.shared.DayOnDesktop = true
+        AppState.shared.mochiOnDesktop = true
 
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.45
@@ -296,11 +298,11 @@ final class DesktopDayController {
             Task { @MainActor in
                 self.panel = p
                 self.phase = .onDesktop
-                UserDefaults.standard.set(true, forKey: DesktopDayController.enabledKey)
+                UserDefaults.standard.set(true, forKey: DesktopMochiController.enabledKey)
                 self.persistPosition()
                 // Alert may have fired during the flight (observeAlerts skipped: phase was .flyingOut)
                 let alertNow = AppState.shared.pendingApproval != nil || AppState.shared.pendingQuestion != nil
-                if DesktopDayLogic.shouldRetractOnLanding(alertActive: alertNow) {
+                if DesktopMochiLogic.shouldRetractOnLanding(alertActive: alertNow) {
                     self.engine?.triggerEmote(.surprised)
                     self.phase = .retracting
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
@@ -331,7 +333,7 @@ final class DesktopDayController {
         removeEventMonitors()
         cancellables.removeAll()
         isSleeping = false
-        let s = DesktopDayController.panelSize
+        let s = DesktopMochiController.panelSize
         let targetOrigin = IslandWindowController.homeOrigin(size: s)
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.45
@@ -348,8 +350,8 @@ final class DesktopDayController {
 
     // MARK: - Retract for alert (panel flies home; comes back after alert resolves)
 
-    /// Close panel and show notch Day for the alert. UserDefaults flag stays true so
-    /// `launchFlyIfNeeded` restores Day once the alert is dismissed.
+    /// Close panel and show notch Mochi for the alert. UserDefaults flag stays true so
+    /// `launchFlyIfNeeded` restores Mochi once the alert is dismissed.
     private func retractForAlert() {
         guard let p = panel else { return }
         stopPolling()
@@ -358,7 +360,7 @@ final class DesktopDayController {
         pendingSlapWorkItem?.cancel()
         isSleeping = false
 
-        let s = DesktopDayController.panelSize
+        let s = DesktopMochiController.panelSize
         let targetOrigin = IslandWindowController.homeOrigin(size: s)
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.45
@@ -372,7 +374,7 @@ final class DesktopDayController {
                 self.engine = nil
                 self.viewState = nil
                 self.isDragging = false
-                AppState.shared.DayOnDesktop = false
+                AppState.shared.mochiOnDesktop = false
                 // UserDefaults flag stays TRUE so launchFlyIfNeeded works
                 if self.phase == .alertResolvedDuringRetract {
                     self.phase = .home
@@ -402,8 +404,8 @@ final class DesktopDayController {
         viewState = nil
         isDragging = false
         isSleeping = false
-        AppState.shared.DayOnDesktop = false
-        UserDefaults.standard.set(false, forKey: DesktopDayController.enabledKey)
+        AppState.shared.mochiOnDesktop = false
+        UserDefaults.standard.set(false, forKey: DesktopMochiController.enabledKey)
     }
 
     // MARK: - Panel factory
@@ -415,8 +417,17 @@ final class DesktopDayController {
         p.backgroundColor = .clear
         p.isOpaque = false
         p.hasShadow = false
-        p.hidesOnDeactivate = false
+        floatAboveWindows(p)
         return p
+    }
+
+    /// Keeps the desktop panel above ordinary app windows, on every Space and while another
+    /// app is active. Every path that puts Mochi on the desktop goes through it: the drag-out
+    /// (which may reuse the island's ghost panel) and the fly-out on launch or after an alert.
+    private func floatAboveWindows(_ p: NSPanel) {
+        p.level = .floating
+        p.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        p.hidesOnDeactivate = false
     }
 
     // MARK: - Lifecycle observation (active while panel is live on desktop)
@@ -488,7 +499,7 @@ final class DesktopDayController {
     }
 
     // MARK: - 30 Hz polling (only while panel is live and the screen is on)
-    // Day is drawn at 30 fps (10 asleep): polling faster bought nothing. It also feeds
+    // Mochi is drawn at 30 fps (10 asleep): polling faster bought nothing. It also feeds
     // the eye tracking (AppState.mousePosition), so the island poll can idle meanwhile.
 
     /// True between startPolling and stopPolling, whatever the screen does meanwhile.
@@ -530,10 +541,10 @@ final class DesktopDayController {
         let mouse = NSEvent.mouseLocation
         let pf    = p.frame
         let local = CGPoint(x: mouse.x - pf.minX, y: mouse.y - pf.minY)
-        let s     = DesktopDayController.panelSize
+        let s     = DesktopMochiController.panelSize
 
         // Toggle click-through
-        let overBody   = DesktopDayLogic.isOverBody(localPoint: local, panelSize: s)
+        let overBody   = DesktopMochiLogic.isOverBody(localPoint: local, panelSize: s)
         let needsMouse = overBody || isDragging
         if p.ignoresMouseEvents == needsMouse {
             p.ignoresMouseEvents = !needsMouse
@@ -555,7 +566,7 @@ final class DesktopDayController {
         if agentActive { lastAgentActive = .now }
         let dist     = hypot(mouse.x - pf.midX, mouse.y - pf.midY)
         let interval = Date.now.timeIntervalSince(lastAgentActive)
-        let shouldSleep = DesktopDayLogic.shouldSleep(lastAgentActiveInterval: interval,
+        let shouldSleep = DesktopMochiLogic.shouldSleep(lastAgentActiveInterval: interval,
                                                          mouseDistanceToPanelCenter: dist)
         if shouldSleep != isSleeping {
             isSleeping = shouldSleep
@@ -658,7 +669,7 @@ final class DesktopDayController {
 
         #if !APPSTORE
         if let ctx = islandController?.windowContextAtPoint(mouse) {
-            // Attach window context; Day returns to pre-drag position
+            // Attach window context; Mochi returns to pre-drag position
             AppState.shared.promptContext = ctx
             SoundEngine.shared.play("approve")
             engine?.triggerEmote(.happy, duration: 0.6, silent: true)
@@ -730,11 +741,11 @@ final class DesktopDayController {
     // MARK: - Position helpers
 
     private func lookOriginFor(panel: NSPanel) -> CGPoint {
-        DesktopDayLogic.lookOrigin(
+        DesktopMochiLogic.lookOrigin(
             panelMinX:  panel.frame.minX,
             panelMinY:  panel.frame.minY,
             desktopTop: IslandWindowController.desktopTop,
-            panelSize:  DesktopDayController.panelSize)
+            panelSize:  DesktopMochiController.panelSize)
     }
 
     private func clampToVisibleFrame(_ origin: NSPoint) -> NSPoint {
@@ -743,27 +754,27 @@ final class DesktopDayController {
             let db = hypot(origin.x - $1.visibleFrame.midX, origin.y - $1.visibleFrame.midY)
             return da < db
         }) ?? NSScreen.main!
-        let pt = DesktopDayLogic.clampOrigin(
+        let pt = DesktopMochiLogic.clampOrigin(
             CGPoint(x: origin.x, y: origin.y),
-            panelSize:    DesktopDayController.panelSize,
+            panelSize:    DesktopMochiController.panelSize,
             visibleFrame: screen.visibleFrame,
-            margin:       DesktopDayLogic.clampMargin)
+            margin:       DesktopMochiLogic.clampMargin)
         return NSPoint(x: pt.x, y: pt.y)
     }
 
     private func loadSavedPosition() -> NSPoint {
         let ud = UserDefaults.standard
-        guard ud.object(forKey: DesktopDayController.posXKey) != nil else {
+        guard ud.object(forKey: DesktopMochiController.posXKey) != nil else {
             return defaultPosition()
         }
-        let x = CGFloat(ud.double(forKey: DesktopDayController.posXKey))
-        let y = CGFloat(ud.double(forKey: DesktopDayController.posYKey))
+        let x = CGFloat(ud.double(forKey: DesktopMochiController.posXKey))
+        let y = CGFloat(ud.double(forKey: DesktopMochiController.posYKey))
         return clampToVisibleFrame(NSPoint(x: x, y: y))
     }
 
     private func defaultPosition() -> NSPoint {
-        let s      = DesktopDayController.panelSize
-        let margin = DesktopDayLogic.clampMargin
+        let s      = DesktopMochiController.panelSize
+        let margin = DesktopMochiLogic.clampMargin
         let vf     = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         return NSPoint(x: vf.maxX - s - margin, y: vf.minY + margin)
     }
@@ -771,7 +782,7 @@ final class DesktopDayController {
     private func persistPosition() {
         guard let p = panel else { return }
         let o = p.frame.origin
-        UserDefaults.standard.set(Double(o.x), forKey: DesktopDayController.posXKey)
-        UserDefaults.standard.set(Double(o.y), forKey: DesktopDayController.posYKey)
+        UserDefaults.standard.set(Double(o.x), forKey: DesktopMochiController.posXKey)
+        UserDefaults.standard.set(Double(o.y), forKey: DesktopMochiController.posYKey)
     }
 }

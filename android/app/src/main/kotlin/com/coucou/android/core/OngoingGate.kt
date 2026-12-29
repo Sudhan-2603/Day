@@ -1,4 +1,4 @@
-package com.Day.android.core
+package com.coucou.android.core
 
 /**
  * Decides when the ongoing notification is posted again. Every push to the surfaces comes here, but the notification shows only a

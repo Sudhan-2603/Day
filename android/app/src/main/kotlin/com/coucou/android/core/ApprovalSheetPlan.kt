@@ -1,6 +1,6 @@
-package com.Day.android.core
+package com.coucou.android.core
 
-import com.Day.android.link.ApprovalRequest
+import com.coucou.android.link.ApprovalRequest
 
 /**
  * What the approval sheet shows and when. Pure, so each rule is a unit test.

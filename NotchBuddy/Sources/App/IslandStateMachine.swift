@@ -9,8 +9,8 @@ final class IslandStateMachine {
         case hidden    // island invisible (notch size)
         case petit     // compact island (notch + ears)
         case home      // expanded, overview
-        case Day    // expanded, greeting animation
-        case listening // expanded, voice listening («OK Day» detected)
+        case coucou    // expanded, greeting animation
+        case listening // expanded, voice listening («OK Coucou» detected)
     }
 
     private(set) var state: State = .hidden
@@ -37,9 +37,9 @@ final class IslandStateMachine {
             schedulePetitHide()
         }
     }
-    /// Day → petit delay after greeting animation ends (no hover). ~0.6s syncs with canvas collapse.
+    /// coucou → petit delay after greeting animation ends (no hover). ~0.6s syncs with canvas collapse.
     var greetAutoCollapseDelay: TimeInterval = 0.6
-    /// Day → petit delay when mouse is hovering over the greeting.
+    /// coucou → petit delay when mouse is hovering over the greeting.
     var greetHoverCollapseDelay: TimeInterval = 10
 
     /// Opt-in (Settings → General → Behavior): hovering the island opens it, and an island
@@ -60,7 +60,7 @@ final class IslandStateMachine {
     /// App launched or debug "launch greeting"
     func launch() {
         cancelTimers()
-        transition(to: .Day)
+        transition(to: .coucou)
     }
 
     /// Mouse entered the island notch area
@@ -86,7 +86,7 @@ final class IslandStateMachine {
         case .home:
             homeCollapseWork?.cancel()
             homeCollapseWork = nil
-        case .Day:
+        case .coucou:
             // Mouse hovering during greeting — cancel short auto-collapse, extend to hover delay
             scheduleGreetCollapse(delay: greetHoverCollapseDelay)
         case .listening:
@@ -109,7 +109,7 @@ final class IslandStateMachine {
             schedulePetitHide()
         case .home:
             if isHeldOpen?() != true { scheduleHomeCollapse() }
-        case .Day:
+        case .coucou:
             if isHeldOpen?() != true {
                 // Interrupt greeting immediately → compact (overrides 10s auto-collapse)
                 greetCollapseWork?.cancel(); greetCollapseWork = nil
@@ -141,14 +141,18 @@ final class IslandStateMachine {
         state = .hidden
     }
 
-    /// The app expanded the island externally (hookExpand for an alert).
+    /// The app expanded the island externally (hookExpand for an alert, a shortcut, a card).
     /// Cancel timers and sync state to `.home` without firing `onTransition`, so the
     /// next hover/mouseLeft behave correctly instead of collapsing the island.
-    func openedExternally() {
+    /// `autoClose`: the island opened on its own (an alert), so it folds after the
+    /// configured delay even if the pointer never comes near the notch — the countdown bar
+    /// says so. Cards waiting for an answer stay open through `isHeldOpen`.
+    func openedExternally(autoClose: Bool = false) {
         cancelTimers()
         openedByHover = false
-        guard state != .home && state != .Day else { return }
+        guard state != .coucou else { return }
         state = .home
+        if autoClose, isHeldOpen?() != true { scheduleHomeCollapse() }
     }
 
     /// The app folded the island itself (Escape, Settings, OK button, auto-close).
@@ -156,7 +160,7 @@ final class IslandStateMachine {
     /// 15 s home timer left the island compact on screen while the FSM still said `.home`.
     func collapse() {
         openedByHover = false
-        guard state == .home || state == .Day || state == .listening else { return }
+        guard state == .home || state == .coucou || state == .listening else { return }
         cancelTimers()
         transition(to: .petit)
     }
@@ -182,7 +186,7 @@ final class IslandStateMachine {
     /// Greeting animation finished (called at T.end ≈ 4.60 s).
     /// Schedules auto-collapse. Does not override a longer hover timer already running.
     func greetComplete() {
-        guard state == .Day else { return }
+        guard state == .coucou else { return }
         // If mouse entered before this fires (hover timer already running), don't override it
         if greetCollapseWork == nil {
             scheduleGreetCollapse(delay: greetAutoCollapseDelay)
@@ -192,7 +196,7 @@ final class IslandStateMachine {
     private func scheduleGreetCollapse(delay: TimeInterval) {
         greetCollapseWork?.cancel()
         let item = DispatchWorkItem { [weak self] in
-            guard let self, self.state == .Day else { return }
+            guard let self, self.state == .coucou else { return }
             self.transition(to: .petit)
         }
         greetCollapseWork = item

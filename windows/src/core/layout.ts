@@ -26,8 +26,7 @@ export type IslandViewName =
   | "wardrobe"
   | "update"
   | "whatsNew"
-  | "launch"
-  | "audio";
+  | "launch";
 
 export type BotStateName =
   | "idle"
@@ -65,8 +64,8 @@ export const NOTCH_H = 32;
 export const COMPACT_W = 288; // NOTCH_W + 104
 export const EXPANDED_W = 640;
 
-export const ROUNDED_CORNER = 18; // hidden / compact
-export const EXPANDED_CORNER = 28;
+export const ROUNDED_CORNER = 14; // hidden / compact
+export const EXPANDED_CORNER = 22;
 
 /** Invisible hover strip that wakes the island when hidden. */
 export const WAKE_STRIP_W = 240;
@@ -90,25 +89,25 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
   searching: { height: 160, botX: 52, botY: null, botDiameter: 44, agentMode: "column" },
   result: { height: 160, botX: 52, botY: null, botDiameter: 44, agentMode: "column" },
   note: { height: 160, botX: 60, botY: null, botDiameter: 50, agentMode: "column" },
-  settings: { height: 360, botX: 48, botY: null, botDiameter: 44, agentMode: "none" },
+  settings: { height: 160, botX: 54, botY: null, botDiameter: 46, agentMode: "none" },
   greeting: { height: 150, botX: 320, botY: 90, botDiameter: 0, agentMode: "none" },
   // Mac: 160. The extra 24 hold the two lines with top agent, project, busiest
   // day, longest session, permissions and questions, which the Mac card leaves
   // to the shared image.
   recap: { height: 184, botX: 62, botY: null, botDiameter: 58, agentMode: "column" },
   wardrobe: { height: 160, botX: 68, botY: null, botDiameter: 58, agentMode: "none" },
-  // New version: Day on the left, the version and Update now (Mac: .update).
+  // New version: Mochi on the left, the version and Update now (Mac: .update).
   update: { height: 160, botX: 62, botY: null, botDiameter: 58, agentMode: "none" },
-  audio: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "none" },
-  // After an update: what the new version brings, then "Your Day so far".
-  // Taller than a card, for two rows of items with their line.
-  whatsNew: { height: 222, botX: 62, botY: null, botDiameter: 58, agentMode: "none" },
-  // A new Claude Code session: Day on the left, the project and the prompt (Mac: .launch).
+  // After an update: what the new version brings, then "Your Coucou so far".
+  // Taller than a card, for two rows of items with their line (and, on the
+  // second step, the Botan line under the thanks).
+  whatsNew: { height: 248, botX: 62, botY: null, botDiameter: 58, agentMode: "none" },
+  // A new Claude Code session: Mochi on the left, the project and the prompt (Mac: .launch).
   launch: { height: 160, botX: 58, botY: null, botDiameter: 52, agentMode: "none" },
 };
 
 // The upload views above are only the fallback geometry. Once a file is actually
-// dropped the whole sequence — Day included — is drawn by src/upload, which
+// dropped the whole sequence — Mochi included — is drawn by src/upload, which
 // owns its own constants (USC) straight from UploadSequenceEngine.swift.
 
 /** The question view with options to pick from: room for two rows of them. */
@@ -132,9 +131,6 @@ export function islandSize(
     case "compact":
       return { w: COMPACT_W, h: NOTCH_H };
     case "expanded": {
-      if (view === "settings") {
-        return { w: 580, h: VIEW_LAYOUTS.settings.height };
-      }
       const h = view === "prompt" ? chatPromptHeight(chatCount) : VIEW_LAYOUTS[view].height;
       return { w: EXPANDED_W, h };
     }

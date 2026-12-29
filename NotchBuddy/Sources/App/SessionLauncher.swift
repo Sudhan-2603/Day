@@ -3,7 +3,7 @@ import AppKit
 import SwiftUI
 
 /// Starts a Claude Code session from the notch: a prompt (typed or dictated), a project, and
-/// Day opens the terminal there with `claude "<prompt>"`. The session then shows in the notch
+/// Coucou opens the terminal there with `claude "<prompt>"`. The session then shows in the notch
 /// like any other, through the hooks. GitHub build: the App Store build can't start programs.
 @MainActor
 final class SessionLauncher: ObservableObject {
@@ -24,7 +24,7 @@ final class SessionLauncher: ObservableObject {
         folder = d.string(forKey: Self.folderKey) ?? projects.first
     }
 
-    /// Each Claude Code session teaches Day a project, and the terminal it runs in.
+    /// Each Claude Code session teaches Coucou a project, and the terminal it runs in.
     func remember(folder path: String, terminal bundleId: String) {
         guard !path.isEmpty else { return }
         let list = LaunchScript.remember(path, in: projects, home: NSHomeDirectory())
@@ -67,11 +67,25 @@ final class SessionLauncher: ObservableObject {
     @discardableResult
     func launch(prompt: String) -> Bool {
         guard let folder, FileManager.default.fileExists(atPath: folder) else { return false }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DayLaunch", isDirectory: true)
+        return open(LaunchScript.script(prompt: prompt, folder: folder), folder: folder, agent: "claude")
+    }
+
+    /// A task from the Android phone. `folder` is one of `projects`; the card's own choice is left alone.
+    func launchFromPhone(folder: String, prompt: String, agent: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory), isDirectory.boolValue,
+              let script = LaunchScript.phoneScript(prompt: prompt, folder: folder, agent: agent) else { return false }
+        return open(script, folder: folder, agent: agent)
+    }
+
+    /// Writes the script and hands it to the terminal.
+    private func open(_ text: String, folder: String, agent: String) -> Bool {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("CoucouLaunch", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let script = dir.appendingPathComponent("Claude Code \(UUID().uuidString.prefix(8)).command")
+        let title = agent == "claude" ? "Claude Code" : agent
+        let script = dir.appendingPathComponent("\(title) \(UUID().uuidString.prefix(8)).command")
         do {
-            try LaunchScript.script(prompt: prompt, folder: folder).write(to: script, atomically: true, encoding: .utf8)
+            try text.write(to: script, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         } catch {
             appendAppLog("nb.log", "[Launch] couldn't write the script: \(error)")
@@ -91,12 +105,12 @@ final class SessionLauncher: ObservableObject {
             config.arguments = args.map { $0 == "%s" ? script.path : $0 }
             NSWorkspace.shared.openApplication(at: app, configuration: config)
         }
-        appendAppLog("nb.log", "[Launch] Claude Code in \(Self.name(of: folder)) with \(terminal)")
+        appendAppLog("nb.log", "[Launch] \(title) in \(Self.name(of: folder)) with \(terminal)")
         return true
     }
 }
 
-/// The island's "New session" card: Day on the left, the project, what Claude should do.
+/// The island's "New session" card: Mochi on the left, the project, what Claude should do.
 struct LaunchView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var launcher = SessionLauncher.shared

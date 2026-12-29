@@ -1,6 +1,6 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.ToolLabels
+import com.coucou.android.core.ToolLabels
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test

@@ -1,6 +1,6 @@
-package com.Day.android.app
+package com.coucou.android.app
 
-import com.Day.android.core.TextFile
+import com.coucou.android.core.TextFile
 import java.io.File
 
 /**

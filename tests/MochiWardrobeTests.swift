@@ -1,7 +1,7 @@
 import Foundation
 
 @main
-enum DayWardrobeTests {
+enum MochiWardrobeTests {
 
     static var failures = 0
 
@@ -94,14 +94,14 @@ enum DayWardrobeTests {
 
         print("Outfit.stored — removed rawValues → auto")
         for removed in ["topHat", "cap", "heartsHeadband", "strawHat"] {
-            UserDefaults.standard.set(removed, forKey: "DayOutfit")
+            UserDefaults.standard.set(removed, forKey: "mochiOutfit")
             check("'\(removed)' stored → .auto", Outfit.stored == .auto)
         }
 
         print("Outfit.stored unknown → auto")
-        UserDefaults.standard.set("totallyUnknown", forKey: "DayOutfit")
+        UserDefaults.standard.set("totallyUnknown", forKey: "mochiOutfit")
         check("unknown → .auto", Outfit.stored == .auto)
-        UserDefaults.standard.removeObject(forKey: "DayOutfit")
+        UserDefaults.standard.removeObject(forKey: "mochiOutfit")
         check("missing → .auto", Outfit.stored == .auto)
 
         if failures == 0 { print("\nAll tests passed.") }

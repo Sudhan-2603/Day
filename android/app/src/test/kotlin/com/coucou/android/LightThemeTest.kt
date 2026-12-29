@@ -1,11 +1,11 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.KeyValueStore
-import com.Day.android.core.Palette
-import com.Day.android.core.ThemeChoice
-import com.Day.android.core.ThemePolicy
-import com.Day.android.core.Tokens
-import com.Day.android.core.UserSettings
+import com.coucou.android.core.KeyValueStore
+import com.coucou.android.core.Palette
+import com.coucou.android.core.ThemeChoice
+import com.coucou.android.core.ThemePolicy
+import com.coucou.android.core.Tokens
+import com.coucou.android.core.UserSettings
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,7 +16,7 @@ import org.junit.Test
 class LightThemeTest {
     private val sets = mapOf("dark" to Tokens.DARK, "light" to Tokens.LIGHT)
     private fun c(a: Long, b: Long) = Palette.contrast(a, b)
-    private fun ui(name: String) = File("src/main/kotlin/com/Day/android/ui/$name").readText()
+    private fun ui(name: String) = File("src/main/kotlin/com/coucou/android/ui/$name").readText()
 
     @Test fun theChoiceDecidesTheSet() {
         assertTrue(ThemePolicy.dark(ThemeChoice.SYSTEM, systemDark = true))
@@ -75,14 +75,18 @@ class LightThemeTest {
 
     @Test fun onlyTheIslandAndTheCameraStayBlack() {
         // The hero, the sheets and every dialog take their colours from the tokens, so they follow the theme.
-        for (f in File("src/main/kotlin/com/Day/android/ui").listFiles { it.extension == "kt" }!!) {
+        for (f in File("src/main/kotlin/com/coucou/android/ui").listFiles { it.extension == "kt" }!!) {
             if (f.name == "IslandOverlay.kt" || f.name == "ScanScreen.kt") continue
             val text = f.readText()
             assertFalse("${f.name} hard-codes the island's black", text.contains("IslandSurface."))
             for (colour in listOf("Color.White", "Color.Black", "Color(0x")) {
                 if (!text.contains(colour)) continue
-                // The only ones left are the switch knob, the sheet scrim, the wardrobe tag, the bar's alert dot (the approval colour) and the state colours.
-                assertTrue("${f.name} uses $colour", f.name in setOf("DesignControls.kt", "Sheets.kt", "WardrobeScreen.kt", "BottomBar.kt"))
+                // The only ones left are the switch knob, the sheet scrim, the wardrobe tag, the bar's alert dot (the approval colour) and the state
+                // colours, and the pictures drawn in code with fixed colours like Mochi's (Santa's sleigh, the snowman, the room, the greeting's splash).
+                assertTrue(
+                    "${f.name} uses $colour",
+                    f.name in setOf("DesignControls.kt", "Sheets.kt", "WardrobeScreen.kt", "BottomBar.kt", "SantaSleigh.kt", "Snowman.kt", "RoomPanel.kt", "PartyOverlay.kt"),
+                )
             }
         }
         assertTrue("the island provides the dark tokens", ui("IslandOverlay.kt").contains("LocalTokens provides Tokens.DARK"))
@@ -93,8 +97,8 @@ class LightThemeTest {
         val theme = ui("Theme.kt")
         assertTrue(theme.contains("isSystemInDarkTheme()") && theme.contains("ThemePolicy.dark(theme"))
         assertTrue(theme.contains("dynamicLightColorScheme") && theme.contains("dynamicDarkColorScheme") && theme.contains("dynamicAvailable"))
-        val main = File("src/main/kotlin/com/Day/android/MainActivity.kt").readText()
-        assertTrue(main.contains("DayTheme(model.settings.theme, model.settings.dynamicColour)"))
+        val main = File("src/main/kotlin/com/coucou/android/MainActivity.kt").readText()
+        assertTrue(main.contains("CoucouTheme(model.settings.theme, model.settings.dynamicColour, model.settings.customTheme)"))
         // Dark icons on a light page, light icons on the camera.
         assertTrue(main.contains("isAppearanceLightStatusBars = lightPage") && main.contains("screen != Screen.SCAN"))
         assertTrue(File("src/main/res/values/themes.xml").readText().contains("DeviceDefault.DayNight"))
@@ -106,9 +110,9 @@ class LightThemeTest {
         assertTrue(s.contains("ThemePolicy.dynamicAvailable(android.os.Build.VERSION.SDK_INT)") && s.contains("R.string.settings_dynamic"))
     }
 
-    @Test fun DayAndTheStateColoursDoNotDependOnTheTheme() {
+    @Test fun mochiAndTheStateColoursDoNotDependOnTheTheme() {
         val home = ui("HomePanel.kt")
-        assertTrue(home.contains("DayConst.STATES[state]?.color?.let(::rgbColor)"))
-        assertFalse(File("src/main/kotlin/com/Day/android/Day/DayPainter.kt").readText().contains("LocalTokens"))
+        assertTrue(home.contains("MochiConst.STATES[state]?.color?.let(::rgbColor)"))
+        assertFalse(File("src/main/kotlin/com/coucou/android/mochi/MochiPainter.kt").readText().contains("LocalTokens"))
     }
 }

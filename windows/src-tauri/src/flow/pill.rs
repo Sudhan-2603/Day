@@ -1,6 +1,6 @@
 // The pill of Flow dictation: a small see-through capsule at the bottom of the
 // screen (or on its left or right edge) while dictation is on. It opens into
-// Day and nine dots while you speak, into a toolbar under the pointer, and
+// Mochi and nine dots while you speak, into a toolbar under the pointer, and
 // shows a call being recorded and short messages. Port of FlowPill.swift.
 //
 // Its window is borderless, transparent, always on top, never takes the
@@ -41,7 +41,7 @@ pub struct PillState {
     pub enabled: bool,
     /// The user chose to hide the resting pill: it shows only while something happens.
     pub hide_idle: bool,
-    /// « OK Day » is talking with you.
+    /// « OK Coucou » is talking with you.
     pub voice: Option<crate::voice::VoiceView>,
 }
 
@@ -81,7 +81,7 @@ impl Pill {
 }
 
 fn page_url(app: &AppHandle) -> WebviewUrl {
-    #[cfg(all(dev, debug_assertions))]
+    #[cfg(dev)]
     if let Some(mut base) = app.config().build.dev_url.clone() {
         base.set_path("/pill.html");
         return WebviewUrl::External(base);
@@ -100,7 +100,7 @@ pub fn setup(app: &AppHandle) {
         let park = cfg!(windows);
         let mut builder = WebviewWindowBuilder::new(app, LABEL, page_url(app))
             .additional_browser_args(crate::BROWSER_ARGS)
-            .title("Day")
+            .title("Coucou")
             .inner_size(BOTTOM.0, BOTTOM.1)
             .resizable(cfg!(target_os = "linux"))
             .decorations(false)

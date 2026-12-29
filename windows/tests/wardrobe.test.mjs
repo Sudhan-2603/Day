@@ -1,12 +1,12 @@
-// Day's wardrobe: season → outfit, stored preference → outfit (src/Day/wardrobe.ts).
-// Mirrors tests/DayWardrobeTests.swift so both platforms dress Day alike.
+// Mochi's wardrobe: season → outfit, stored preference → outfit (src/mochi/wardrobe.ts).
+// Mirrors tests/MochiWardrobeTests.swift so both platforms dress Mochi alike.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   OUTFIT_SELECTIONS, OUTFIT_LABELS, SeasonCache, easterDate, parseOutfit, resolveOutfit,
   seasonalOutfit, wardrobeHeader,
-} from "../src/Day/wardrobe.ts";
+} from "../src/mochi/wardrobe.ts";
 import { DEFAULT_SETTINGS } from "../src/core/state.ts";
 
 /** A local calendar day, at noon so no time zone can push it into the next one. */
@@ -88,6 +88,7 @@ test("the stored values are the Mac's, in the wardrobe's order", () => {
   assert.deepEqual([...OUTFIT_SELECTIONS], [
     "auto", "none", "partyHat", "beanie", "crown", "sunglasses", "roundGlasses",
     "bow", "scarf", "witchHat", "pumpkin", "santaHat", "bunnyEars",
+    "headlamp", "hardHat", "monocle", "knightHelm", "deerstalker", "captainHat", "headset", "aviator", "gardenHat",
   ]);
   for (const sel of OUTFIT_SELECTIONS) assert.ok(OUTFIT_LABELS[sel], `${sel} has a label`);
 });
@@ -106,11 +107,11 @@ test("removed, unknown or missing preferences mean auto", () => {
 });
 
 test("preferences from before the wardrobe start on auto", () => {
-  assert.equal(DEFAULT_SETTINGS.DayOutfit, "auto");
-  // What main.ts does with a settings.json that has no DayOutfit key.
+  assert.equal(DEFAULT_SETTINGS.mochiOutfit, "auto");
+  // What main.ts does with a settings.json that has no mochiOutfit key.
   const old = { soundEnabled: false, model: "x" };
   const merged = { ...DEFAULT_SETTINGS, ...old };
-  assert.equal(parseOutfit(merged.DayOutfit), "auto");
+  assert.equal(parseOutfit(merged.mochiOutfit), "auto");
 });
 
 test("the wardrobe header names the hovered outfit, else the current choice", () => {

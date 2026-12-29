@@ -30,32 +30,32 @@ if not exist "%BIN_DIR%" mkdir "%BIN_DIR%"
 echo [3/5] Copying application files...
 if exist "%SCRIPT_DIR%Day.exe" (
     copy /Y "%SCRIPT_DIR%Day.exe" "%INSTALL_DIR%\Day.exe" >nul
-) else if exist "%SCRIPT_DIR%release_bin\Day.exe" (
-    copy /Y "%SCRIPT_DIR%release_bin\Day.exe" "%INSTALL_DIR%\Day.exe" >nul
+) else if exist "%SCRIPT_DIR%coucou.exe" (
+    copy /Y "%SCRIPT_DIR%coucou.exe" "%INSTALL_DIR%\Day.exe" >nul
 ) else if exist "%SCRIPT_DIR%windows\target\release\Day.exe" (
     copy /Y "%SCRIPT_DIR%windows\target\release\Day.exe" "%INSTALL_DIR%\Day.exe" >nul
+) else if exist "%SCRIPT_DIR%windows\target\release\coucou.exe" (
+    copy /Y "%SCRIPT_DIR%windows\target\release\coucou.exe" "%INSTALL_DIR%\Day.exe" >nul
 ) else (
-    echo [ERROR] Day.exe not found in "%SCRIPT_DIR%"!
+    echo [ERROR] Day.exe / coucou.exe not found in "%SCRIPT_DIR%"!
     pause
     exit /b 1
 )
 
-if exist "%SCRIPT_DIR%Day-hook.exe" (
+if exist "%SCRIPT_DIR%coucou-hook.exe" (
+    copy /Y "%SCRIPT_DIR%coucou-hook.exe" "%INSTALL_DIR%\coucou-hook.exe" >nul
+    copy /Y "%SCRIPT_DIR%coucou-hook.exe" "%BIN_DIR%\coucou-hook.exe" >nul
+) else if exist "%SCRIPT_DIR%windows\target\release\coucou-hook.exe" (
+    copy /Y "%SCRIPT_DIR%windows\target\release\coucou-hook.exe" "%INSTALL_DIR%\coucou-hook.exe" >nul
+    copy /Y "%SCRIPT_DIR%windows\target\release\coucou-hook.exe" "%BIN_DIR%\coucou-hook.exe" >nul
+) else if exist "%SCRIPT_DIR%Day-hook.exe" (
     copy /Y "%SCRIPT_DIR%Day-hook.exe" "%INSTALL_DIR%\Day-hook.exe" >nul
     copy /Y "%SCRIPT_DIR%Day-hook.exe" "%BIN_DIR%\Day-hook.exe" >nul
-) else if exist "%SCRIPT_DIR%release_bin\Day-hook.exe" (
-    copy /Y "%SCRIPT_DIR%release_bin\Day-hook.exe" "%INSTALL_DIR%\Day-hook.exe" >nul
-    copy /Y "%SCRIPT_DIR%release_bin\Day-hook.exe" "%BIN_DIR%\Day-hook.exe" >nul
-) else if exist "%SCRIPT_DIR%windows\target\release\Day-hook.exe" (
-    copy /Y "%SCRIPT_DIR%windows\target\release\Day-hook.exe" "%INSTALL_DIR%\Day-hook.exe" >nul
-    copy /Y "%SCRIPT_DIR%windows\target\release\Day-hook.exe" "%BIN_DIR%\Day-hook.exe" >nul
 )
 
 :: Copy uninstaller to install dir
 if exist "%SCRIPT_DIR%Uninstall-Day.bat" (
     copy /Y "%SCRIPT_DIR%Uninstall-Day.bat" "%INSTALL_DIR%\Uninstall-Day.bat" >nul
-) else if exist "%SCRIPT_DIR%release_bin\Uninstall-Day.bat" (
-    copy /Y "%SCRIPT_DIR%release_bin\Uninstall-Day.bat" "%INSTALL_DIR%\Uninstall-Day.bat" >nul
 )
 
 :: 4. Create Desktop and Start Menu Shortcuts using PowerShell
@@ -67,13 +67,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$sDesktop = $ws.CreateShortcut(\"$desktop\Day.lnk\"); " ^
   "$sDesktop.TargetPath = '%INSTALL_DIR%\Day.exe'; " ^
   "$sDesktop.WorkingDirectory = '%INSTALL_DIR%'; " ^
-  "$sDesktop.Description = 'Day AI Assistant & Dynamic Island'; " ^
+  "$sDesktop.Description = 'Day — Dynamic Island & Agent Companion'; " ^
   "$sDesktop.IconLocation = '%INSTALL_DIR%\Day.exe,0'; " ^
   "$sDesktop.Save(); " ^
   "$sStart = $ws.CreateShortcut(\"$programs\Day.lnk\"); " ^
   "$sStart.TargetPath = '%INSTALL_DIR%\Day.exe'; " ^
   "$sStart.WorkingDirectory = '%INSTALL_DIR%'; " ^
-  "$sStart.Description = 'Day AI Assistant & Dynamic Island'; " ^
+  "$sStart.Description = 'Day — Dynamic Island & Agent Companion'; " ^
   "$sStart.IconLocation = '%INSTALL_DIR%\Day.exe,0'; " ^
   "$sStart.Save();"
 
@@ -81,7 +81,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
 echo [5/5] Registering uninstaller with Windows...
 set "UNINST_KEY=HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Day"
 reg add "%UNINST_KEY%" /v "DisplayName" /t REG_SZ /d "Day" /f >nul
-reg add "%UNINST_KEY%" /v "DisplayVersion" /t REG_SZ /d "0.5.9" /f >nul
+reg add "%UNINST_KEY%" /v "DisplayVersion" /t REG_SZ /d "0.8.4" /f >nul
 reg add "%UNINST_KEY%" /v "Publisher" /t REG_SZ /d "Day" /f >nul
 reg add "%UNINST_KEY%" /v "DisplayIcon" /t REG_SZ /d "%INSTALL_DIR%\Day.exe,0" /f >nul
 reg add "%UNINST_KEY%" /v "InstallLocation" /t REG_SZ /d "%INSTALL_DIR%" /f >nul

@@ -12,9 +12,12 @@
 //   repair <token>           pair again with a new token (phones are kicked)
 //   chat on|off              the (fake) chat switch; phones learn of it when they connect
 //   details on|off           the "session details" switch, same
+//   launch on|off            the "start Claude Code sessions" switch, same
+//   projects                 publish two sample projects (full paths; only their folder names leave)
 //   quit
 //
 //   DECISION allow|deny <id> printed when a phone's decision is applied
+//   LAUNCH <folder> <prompt> printed when a phone's request reaches the launcher (no terminal is opened here)
 
 use std::io::BufRead;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,6 +40,13 @@ impl Host for Printing {
     fn decide(&self, request_id: &str, allow: bool) {
         println!("DECISION {} {request_id}", if allow { "allow" } else { "deny" });
     }
+
+    fn launch(&self, folder: &str, prompt: &str, agent: &str) -> bool {
+        // Where the app would call the island's launcher. The Kotlin test reads the folder the computer chose and the words.
+        println!("LAUNCH {folder} {prompt}");
+        println!("LAUNCHAGENT {agent}");
+        true
+    }
 }
 
 struct Switches {
@@ -44,9 +54,13 @@ struct Switches {
     diffs: AtomicBool,
     usage: AtomicBool,
     recap: AtomicBool,
+    launch: AtomicBool,
     services: std::sync::Mutex<Vec<String>>,
 }
 impl Features for Switches {
+    fn launch(&self) -> bool {
+        self.launch.load(Ordering::SeqCst)
+    }
     fn details(&self) -> bool {
         self.details.load(Ordering::SeqCst)
     }
@@ -120,10 +134,10 @@ fn interop_server() {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
     runtime.block_on(async {
         let identity = pairing::load_or_create_identity(&MemStore::default()).unwrap();
-        let token = std::env::var("Day_INTEROP_TOKEN").unwrap_or_else(|_| "interop-token-0123456789abcdef".into());
+        let token = std::env::var("COUCOU_INTEROP_TOKEN").unwrap_or_else(|_| "interop-token-0123456789abcdef".into());
         let hub = Hub::new(Arc::new(Printing));
         let fake = Arc::new(FakeChat { on: AtomicBool::new(false) });
-        let switches = Arc::new(Switches { details: AtomicBool::new(false), diffs: AtomicBool::new(false), usage: AtomicBool::new(false), recap: AtomicBool::new(false), services: std::sync::Mutex::new(Vec::new()) });
+        let switches = Arc::new(Switches { details: AtomicBool::new(false), diffs: AtomicBool::new(false), usage: AtomicBool::new(false), recap: AtomicBool::new(false), launch: AtomicBool::new(false), services: std::sync::Mutex::new(Vec::new()) });
         let shared = server::Shared::with_features(
             hub.clone(), token.clone(), "Rust desktop".into(), Some(ChatLink::new(fake.clone())), switches.clone(),
         );
@@ -202,7 +216,7 @@ fn interop_server() {
                     allowed: 20.0,
                     denied: 3.0,
                     top_agent: Some("Claude Code".into()),
-                    top_project: Some("/home/someone/private/Day".into()),
+                    top_project: Some("/home/someone/private/coucou".into()),
                 }),
                 (Some("recapnone"), _, _) => hub.publish_recap(RecapIn::default()),
                 (Some("diffs"), Some(state), _) => switches.diffs.store(state == "on", Ordering::SeqCst),
@@ -214,6 +228,8 @@ fn interop_server() {
                 }
                 (Some("outfit"), Some(value), _) => hub.publish_outfit(value),
                 (Some("details"), Some(state), _) => switches.details.store(state == "on", Ordering::SeqCst),
+                (Some("launch"), Some(state), _) => switches.launch.store(state == "on", Ordering::SeqCst),
+                (Some("projects"), _, _) => hub.publish_projects(vec!["/home/someone/private/coucou".into(), "/home/someone/private/site".into()]),
                 (Some("quit"), _, _) => break,
                 _ => println!("? {line}"),
             }

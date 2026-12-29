@@ -11,9 +11,9 @@ private let kEYE_H: CGFloat = 0.27
 private let kEYE_SP: CGFloat = 0.37
 private let kEYE_P: CGFloat = -0.12
 
-// MARK: - DayH  (head geometry + physics)
+// MARK: - MochiH  (head geometry + physics)
 
-struct DayH {
+struct MochiH {
     let R, rx, ry: CGFloat
     let yaw, pitch: CGFloat
     let view: CGFloat      // = VIEW_TILT (-0.30)
@@ -34,7 +34,7 @@ struct DayH {
     }
 }
 
-// MARK: - EyeFrame  (replaces DayEyePositions)
+// MARK: - EyeFrame  (replaces mochiEyePositions)
 
 struct EyeFrame {
     let sd: CGFloat   // -1 left, +1 right
@@ -44,7 +44,7 @@ struct EyeFrame {
     let w, h: CGFloat
 }
 
-func mEyeFrames(_ H: DayH) -> [EyeFrame] {
+func mEyeFrames(_ H: MochiH) -> [EyeFrame] {
     var out: [EyeFrame] = []
     for sdD: Double in [-1.0, 1.0] {
         let sd = CGFloat(sdD)
@@ -67,9 +67,9 @@ func mEyeFrames(_ H: DayH) -> [EyeFrame] {
 }
 
 /// Backward-compat shim (used by existing callers that haven't been updated yet).
-func DayEyePositions(yaw: CGFloat, pitch: CGFloat, rx: CGFloat, ry: CGFloat)
+func mochiEyePositions(yaw: CGFloat, pitch: CGFloat, rx: CGFloat, ry: CGFloat)
     -> [(ex: CGFloat, ey: CGFloat, fx: CGFloat, fy: CGFloat)] {
-    let H = DayH(R: rx / 1.14, yaw: yaw, pitch: pitch)
+    let H = MochiH(R: rx / 1.14, yaw: yaw, pitch: pitch)
     return mEyeFrames(H).filter { $0.visible }.map { (ex: $0.x, ey: $0.y, fx: $0.fx, fy: $0.fy) }
 }
 
@@ -101,7 +101,7 @@ private func mRot3(_ p: (CGFloat, CGFloat, CGFloat), yaw: CGFloat, pitch: CGFloa
 }
 
 // proj(H, p) — head-local -> screen (body space)
-private func mProj(_ H: DayH, _ p: (CGFloat, CGFloat, CGFloat)) -> P3 {
+private func mProj(_ H: MochiH, _ p: (CGFloat, CGFloat, CGFloat)) -> P3 {
     let r = mRot3(p, yaw: H.yaw, pitch: H.view + H.pitch * kACC_PITCH)
     return P3(x: r.0 * H.rx, y: -r.1 * H.ry, z: r.2)
 }
@@ -131,7 +131,7 @@ private func frontSilhouetteArc(_ pts: [P3]) -> [P3] {
 }
 
 // frontArc(H, y, s) — front arc of ring at height y, ordered left→right (silhouette tangent method)
-private func mFrontArc(_ H: DayH, y: CGFloat, s: CGFloat) -> [P3] {
+private func mFrontArc(_ H: MochiH, y: CGFloat, s: CGFloat) -> [P3] {
     let n = 120
     let pts: [P3] = (0..<n).map { i in
         let lon = -.pi + CGFloat(i) / CGFloat(n) * 2 * .pi
@@ -141,13 +141,13 @@ private func mFrontArc(_ H: DayH, y: CGFloat, s: CGFloat) -> [P3] {
 }
 
 // proj with roll applied (for roll-following accessories)
-private func mProjRoll(_ H: DayH, _ p: (CGFloat, CGFloat, CGFloat)) -> P3 {
+private func mProjRoll(_ H: MochiH, _ p: (CGFloat, CGFloat, CGFloat)) -> P3 {
     let r = mRot3(p, yaw: H.yaw, pitch: H.view + H.pitch * kACC_PITCH + H.roll)
     return P3(x: r.0 * H.rx, y: -r.1 * H.ry, z: r.2)
 }
 
 // frontArc using roll projection (for scarf)
-private func mFrontArcRoll(_ H: DayH, y: CGFloat, s: CGFloat) -> [P3] {
+private func mFrontArcRoll(_ H: MochiH, y: CGFloat, s: CGFloat) -> [P3] {
     let n = 120
     let pts: [P3] = (0..<n).map { i in
         let lon = -.pi + CGFloat(i) / CGFloat(n) * 2 * .pi
@@ -157,7 +157,7 @@ private func mFrontArcRoll(_ H: DayH, y: CGFloat, s: CGFloat) -> [P3] {
 }
 
 // capClip(H, y, s) — path of the region ABOVE the front arc of ring y (what a cap covers)
-private func mCapClip(_ H: DayH, y: CGFloat, s: CGFloat, extraTop: CGFloat = 3) -> Path {
+private func mCapClip(_ H: MochiH, y: CGFloat, s: CGFloat, extraTop: CGFloat = 3) -> Path {
     let arc = mFrontArc(H, y: y, s: s)
     guard !arc.isEmpty else { return Path() }
     var p = Path()
@@ -176,15 +176,15 @@ private func mFrontRun(_ ring: [P3]) -> [P3] {
 }
 
 // invert(p, H) — complement of path p inside a large rect, with evenodd fill
-private func mInvert(_ p: Path, H: DayH) -> Path {
+private func mInvert(_ p: Path, H: MochiH) -> Path {
     var q = Path()
     q.addRect(CGRect(x: -H.rx * 4, y: -H.ry * 4, width: H.rx * 8, height: H.ry * 8))
     q.addPath(p)
     return q
 }
 
-// DayOutfitPath — clean superellipse (n=96), same exponent as JS DayPath
-func DayOutfitPath(_ rx: CGFloat, _ ry: CGFloat) -> Path {
+// mochiOutfitPath — clean superellipse (n=96), same exponent as JS mochiPath
+func mochiOutfitPath(_ rx: CGFloat, _ ry: CGFloat) -> Path {
     let n = 96
     let e: CGFloat = 2.0 / kEXP
     var p = Path()
@@ -201,7 +201,7 @@ func DayOutfitPath(_ rx: CGFloat, _ ry: CGFloat) -> Path {
 }
 
 // ringPoints — all 120+1 projected points on ring (full circle, for frontRun)
-private func mRingPoints(_ H: DayH, y: CGFloat, s: CGFloat, n: Int = 72) -> [P3] {
+private func mRingPoints(_ H: MochiH, y: CGFloat, s: CGFloat, n: Int = 72) -> [P3] {
     (0...n).map { i -> P3 in
         let lon = -.pi + CGFloat(i) / CGFloat(n) * 2 * .pi
         return mProj(H, mSurf(y, lon, s))
@@ -289,7 +289,7 @@ func outfitBodyTransform(context: GraphicsContext, cx: CGFloat, cy: CGFloat,
 
 func drawOutfitFrontStatic(
     context: GraphicsContext,
-    outfit: Outfit, H: DayH,
+    outfit: Outfit, H: MochiH,
     cx: CGFloat, cy: CGFloat, tilt: CGFloat, sx: CGFloat, sy: CGFloat,
     roll: CGFloat, morph: CGFloat, isMini: Bool,
     presence: CGFloat = 1, rollTurns: CGFloat = 1
@@ -301,7 +301,7 @@ func drawOutfitFrontStatic(
     // Roll-following (glasses, bow, scarf, pumpkin): skip front pass when z < 0 → behind pass handles it.
     // bunnyEars: always in behind pass; not in this set.
     switch outfit {
-    case .sunglasses, .roundGlasses, .bow, .scarf, .pumpkin:
+    case .sunglasses, .roundGlasses, .bow, .scarf, .pumpkin, .monocle:
         if mProjRoll(H, (0, 0, 1)).z < 0 { return }
     default: break
     }
@@ -314,13 +314,13 @@ func drawOutfitFrontStatic(
 
     let simplified = H.R < 16
     let baseCtx = outfitBodyTransform(context: context, cx: cx, cy: cy, tilt: tilt, sx: sx, sy: sy)
-    let bodyPath = DayOutfitPath(H.rx, H.ry)
+    let bodyPath = mochiOutfitPath(H.rx, H.ry)
 
     // ── Hat fly-off during roll (beanie, santaHat, partyHat, crown, witchHat) ──────────────────
     let isHatType: Bool
     switch outfit {
     case .beanie, .santaHat, .partyHat, .crown, .witchHat: isHatType = true
-    default: isHatType = false
+    default: isHatType = agentHats.contains(outfit)
     }
     if isHatType && abs(H.roll) > 0.01 {
         let u = min(1, abs(H.roll) / (2 * .pi * max(1, rollTurns)))
@@ -349,7 +349,8 @@ func drawOutfitFrontStatic(
                 drawCrownPart(ctx: &l, H: H, side: 1, simplified: simplified)
             case .witchHat:
                 drawWitchHatFront(ctx: &l, H: H, bodyPath: bodyPath)
-            default: break
+            default:
+                drawAgentHatFront(ctx: &l, outfit: outfit, H: H, bodyPath: bodyPath, simplified: simplified)
             }
         }
         return
@@ -417,6 +418,19 @@ func drawOutfitFrontStatic(
         c.scaleBy(x: max(0.001, posP), y: max(0.001, posP))
         c.drawLayer { lCtx in var l = lCtx; drawBowFront(ctx: &l, H: H, bodyPath: bodyPath) }
 
+    case .monocle:
+        var c = baseCtx; c.opacity = layerOpacity
+        c.translateBy(x: 0, y: (1 - p) * 0.25 * H.ry)
+        c.drawLayer { lCtx in var l = lCtx; drawMonocleFront(ctx: &l, H: H, bodyPath: bodyPath) }
+
+    case .headlamp, .hardHat, .knightHelm, .deerstalker, .captainHat, .headset, .aviator, .gardenHat:
+        var c = baseCtx; c.opacity = layerOpacity
+        c.translateBy(x: 0, y: -(1 - posP) * H.ry * 1.0); c.scaleBy(x: hatScale, y: hatScale)
+        c.drawLayer { lCtx in
+            var l = lCtx
+            drawAgentHatFront(ctx: &l, outfit: outfit, H: H, bodyPath: bodyPath, simplified: simplified)
+        }
+
     default:
         break
     }
@@ -426,7 +440,7 @@ func drawOutfitFrontStatic(
 
 func drawOutfitBehindStatic(
     context: GraphicsContext,
-    outfit: Outfit, H: DayH,
+    outfit: Outfit, H: MochiH,
     cx: CGFloat, cy: CGFloat, tilt: CGFloat, sx: CGFloat, sy: CGFloat,
     roll: CGFloat, morph: CGFloat, isMini: Bool,
     presence: CGFloat = 1, rollTurns: CGFloat = 1
@@ -440,11 +454,11 @@ func drawOutfitBehindStatic(
 
     let simplified = H.R < 16
     var ctx = outfitBodyTransform(context: context, cx: cx, cy: cy, tilt: tilt, sx: sx, sy: sy)
-    let bodyPath = DayOutfitPath(H.rx, H.ry)
+    let bodyPath = mochiOutfitPath(H.rx, H.ry)
 
     // Roll-following accessories (glasses, bow, scarf, pumpkin — not bunnyEars): behind when z < 0
     switch outfit {
-    case .sunglasses, .roundGlasses, .bow, .scarf, .pumpkin:
+    case .sunglasses, .roundGlasses, .bow, .scarf, .pumpkin, .monocle:
         guard mProjRoll(H, (0, 0, 1)).z < 0 else { return }
         ctx.opacity = layerOpacity
         ctx.drawLayer { lCtx in
@@ -455,6 +469,7 @@ func drawOutfitBehindStatic(
             case .scarf:        drawScarfFront(ctx: &l, H: H)
             case .pumpkin:      drawPumpkinFront(ctx: &l, H: H, bodyPath: bodyPath, simplified: simplified)
             case .bow:          drawBowFront(ctx: &l, H: H, bodyPath: bodyPath)
+            case .monocle:      drawMonocleFront(ctx: &l, H: H, bodyPath: bodyPath)
             default: break
             }
         }
@@ -502,6 +517,17 @@ func drawOutfitBehindStatic(
         }
         c.drawLayer { lCtx in var l = lCtx; drawWitchHatBack(ctx: &l, H: H) }
 
+    case .gardenHat:
+        var c = ctx; c.opacity = layerOpacity
+        if abs(H.roll) > 0.01 {
+            let u = min(1, abs(H.roll) / (2 * .pi * max(1, rollTurns)))
+            c.translateBy(x: H.physDx * H.rx * 0.2 * sin(u * .pi), y: -H.ry * 0.45 * sin(u * .pi))
+            c.rotate(by: .radians(sin(2 * .pi * u) * 0.35))
+        } else {
+            c.translateBy(x: 0, y: -(1 - posP) * H.ry * 1.0); c.scaleBy(x: hatScale, y: hatScale)
+        }
+        c.drawLayer { lCtx in var l = lCtx; drawGardenHatBack(ctx: &l, H: H) }
+
     default:
         break
     }
@@ -509,12 +535,12 @@ func drawOutfitBehindStatic(
 
 // MARK: - Crown geometry helper
 
-private func crownYb(_ H: DayH) -> CGFloat { 0.46 }
+private func crownYb(_ H: MochiH) -> CGFloat { 0.46 }
 
 // MARK: - Bunny ears (behind body)
 
 // rollProgress: 0 = upright, 1 = max roll (ears fully flattened). Drawn with mProj (no 3D roll).
-private func drawBunnyEarsBack(ctx: inout GraphicsContext, H: DayH, rollProgress: CGFloat = 0) {
+private func drawBunnyEarsBack(ctx: inout GraphicsContext, H: MochiH, rollProgress: CGFloat = 0) {
     let R = H.R
     let earH = R * 0.85
 
@@ -550,9 +576,9 @@ private func drawBunnyEarsBack(ctx: inout GraphicsContext, H: DayH, rollProgress
 
 // MARK: - Beanie
 
-private func drawBeaniesFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path, simplified: Bool = false) {
+private func drawBeaniesFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool = false) {
     let s: CGFloat = 1.035, yEdge: CGFloat = 0.42, yCuff: CGFloat = 0.58
-    let head = DayOutfitPath(H.rx * s, H.ry * s)
+    let head = mochiOutfitPath(H.rx * s, H.ry * s)
 
     // shadow on head under the cuff
     var shadow = ctx
@@ -598,7 +624,7 @@ private func drawBeaniesFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Pat
     var cuffCtx = ctx
     cuffCtx.clip(to: mCapClip(H, y: yEdge, s: s * 1.04))
     cuffCtx.clip(to: mInvert(mCapClip(H, y: yCuff, s: s * 1.04), H: H), style: FillStyle(eoFill: true))
-    let cuffHead = DayOutfitPath(H.rx * s * 1.04, H.ry * s * 1.04)
+    let cuffHead = mochiOutfitPath(H.rx * s * 1.04, H.ry * s * 1.04)
     cuffCtx.fill(cuffHead, with: .linearGradient(
         Gradient(stops: [
             .init(color: Color(hex: "#3C7BEA"), location: 0),
@@ -643,7 +669,7 @@ private func drawBeaniesFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Pat
 
 // MARK: - Santa hat
 
-private func drawSantaHatFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path) {
+private func drawSantaHatFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path) {
     let s: CGFloat = 1.05, yEdge: CGFloat = 0.52
     let arc = mFrontArc(H, y: yEdge, s: s)
     guard !arc.isEmpty else { return }
@@ -736,7 +762,7 @@ private func drawSantaHatFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Pa
 
 // MARK: - Party hat
 
-private func drawPartyHatFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path, simplified: Bool = false) {
+private func drawPartyHatFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool = false) {
     let baseY: CGFloat = 0.82, baseR: CGFloat = 0.42
     let lean: CGFloat = -0.24 + H.physDx * 0.12
     let c = mProj(H, (0.16, baseY + 0.06, 0))
@@ -824,7 +850,7 @@ private func drawPartyHatFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Pa
 
 // MARK: - Crown
 
-private func drawCrownPart(ctx: inout GraphicsContext, H: DayH, side: CGFloat, simplified: Bool = false) {
+private func drawCrownPart(ctx: inout GraphicsContext, H: MochiH, side: CGFloat, simplified: Bool = false) {
     let s: CGFloat = 1.06, yb: CGFloat = 0.46, yt: CGFloat = 0.66
     let n = 8, spikeH: CGFloat = 0.42
     let N = 120
@@ -921,7 +947,7 @@ private func drawCrownPart(ctx: inout GraphicsContext, H: DayH, side: CGFloat, s
 
 // MARK: - Witch hat
 
-private func drawWitchHatBack(ctx: inout GraphicsContext, H: DayH) {
+private func drawWitchHatBack(ctx: inout GraphicsContext, H: MochiH) {
     let pts = witchBrimPts(H)
     let back = pts.filter { $0.z < 0.05 }.sorted { $0.x < $1.x }
     guard !back.isEmpty else { return }
@@ -939,7 +965,7 @@ private func drawWitchHatBack(ctx: inout GraphicsContext, H: DayH) {
     ))
 }
 
-private func witchBrimPts(_ H: DayH) -> [P3] {
+private func witchBrimPts(_ H: MochiH) -> [P3] {
     let y: CGFloat = 0.70, rr: CGFloat = 1.42
     return (0...120).map { i -> P3 in
         let a = -.pi + CGFloat(i) / 120 * 2 * .pi
@@ -949,7 +975,7 @@ private func witchBrimPts(_ H: DayH) -> [P3] {
     }
 }
 
-private func drawWitchHatFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path) {
+private func drawWitchHatFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path) {
     let all = witchBrimPts(H)
     var brim = Path()
     brim.move(to: CGPoint(x: all[0].x, y: all[0].y))
@@ -1092,8 +1118,8 @@ private func drawWitchHatFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Pa
 
 // MARK: - Sunglasses
 
-private func drawSunglassesFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path) {
-    let rollH = DayH(R: H.R, yaw: H.yaw, pitch: H.pitch + H.roll, physDx: H.physDx, physDy: H.physDy)
+private func drawSunglassesFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path) {
+    let rollH = MochiH(R: H.R, yaw: H.yaw, pitch: H.pitch + H.roll, physDx: H.physDx, physDy: H.physDy)
     let eyes = mEyeFrames(rollH)
     let w = H.R * 0.62, h = H.R * 0.46
 
@@ -1150,8 +1176,8 @@ private func drawSunglassesFront(ctx: inout GraphicsContext, H: DayH, bodyPath: 
 
 // MARK: - Round glasses
 
-private func drawRoundGlassesFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path) {
-    let rollH = DayH(R: H.R, yaw: H.yaw, pitch: H.pitch + H.roll, physDx: H.physDx, physDy: H.physDy)
+private func drawRoundGlassesFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path) {
+    let rollH = MochiH(R: H.R, yaw: H.yaw, pitch: H.pitch + H.roll, physDx: H.physDx, physDy: H.physDy)
     let eyes = mEyeFrames(rollH)
     let d = H.R * 0.56
 
@@ -1199,7 +1225,7 @@ private func drawRoundGlassesFront(ctx: inout GraphicsContext, H: DayH, bodyPath
 
 // MARK: - Scarf
 
-private func drawScarfFront(ctx: inout GraphicsContext, H: DayH) {
+private func drawScarfFront(ctx: inout GraphicsContext, H: MochiH) {
     let s: CGFloat = 1.05, y0: CGFloat = -0.34, y1: CGFloat = -0.66
     let top = mFrontArcRoll(H, y: y0, s: s)
     let bot = mFrontArcRoll(H, y: y1, s: s)
@@ -1214,7 +1240,7 @@ private func drawScarfFront(ctx: inout GraphicsContext, H: DayH) {
     band.closeSubpath()
 
     var g = ctx
-    g.clip(to: DayOutfitPath(H.rx * s, H.ry * s))
+    g.clip(to: mochiOutfitPath(H.rx * s, H.ry * s))
     g.fill(band, with: .linearGradient(
         Gradient(stops: [
             .init(color: Color(hex: "#F87171"), location: 0),
@@ -1309,7 +1335,7 @@ private func drawScarfFront(ctx: inout GraphicsContext, H: DayH) {
 
 // MARK: - Pumpkin
 
-private func drawPumpkinFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path, simplified: Bool = false) {
+private func drawPumpkinFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool = false) {
     // ribs only — body recolor is done in BotEngine.drawBody(pumpkinColors:)
     if !simplified {
         var g = ctx
@@ -1407,7 +1433,7 @@ private func drawPumpkinFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Pat
 
 // MARK: - Bow
 
-private func drawBowFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path) {
+private func drawBowFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path) {
     let a = mProjRoll(H, mSurf(0.86, 0.55, 1.02))
     guard a.z >= -0.2 else { return }
     let s = H.R * 0.26
@@ -1462,3 +1488,500 @@ private func drawBowFront(ctx: inout GraphicsContext, H: DayH, bodyPath: Path) {
         startRadius: 0, endRadius: s * 0.35
     ))
 }
+
+// MARK: - The agents' outfits (the ready-made Mochis)
+// One per ready-made Mochi: headlamp (Night Shift), hard hat (CI Fixer), monocle (PR Reviewer),
+// knight helm (Deps & Security), deerstalker (Issue Triage), captain hat (Ship Log), headset
+// (Prod Watch), aviator cap (Release Prep), straw hat (Memory Gardener).
+// Port of windows/src/mochi/outfits.ts; keep the two in step.
+
+private func agLin(_ stops: [(CGFloat, Color)], _ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat) -> GraphicsContext.Shading {
+    .linearGradient(Gradient(stops: stops.map { .init(color: $0.1, location: $0.0) }),
+                    startPoint: CGPoint(x: x0, y: y0), endPoint: CGPoint(x: x1, y: y1))
+}
+
+private func agRad(_ stops: [(CGFloat, Color)], _ x: CGFloat, _ y: CGFloat, _ r0: CGFloat, _ r1: CGFloat) -> GraphicsContext.Shading {
+    .radialGradient(Gradient(stops: stops.map { .init(color: $0.1, location: $0.0) }),
+                    center: CGPoint(x: x, y: y), startRadius: r0, endRadius: max(0.001, r1))
+}
+
+private func agRGBA(_ r: Double, _ g: Double, _ b: Double, _ a: Double) -> Color {
+    Color(red: r / 255, green: g / 255, blue: b / 255, opacity: a)
+}
+
+private func agPoly(_ pts: [P3]) -> Path {
+    var p = Path()
+    guard let f = pts.first else { return p }
+    p.move(to: CGPoint(x: f.x, y: f.y))
+    for q in pts.dropFirst() { p.addLine(to: CGPoint(x: q.x, y: q.y)) }
+    return p
+}
+
+private func agClosed(_ pts: [P3]) -> Path {
+    var p = agPoly(pts)
+    p.closeSubpath()
+    return p
+}
+
+private func agAll(_ H: MochiH) -> Path {
+    Path(CGRect(x: -H.rx * 4, y: -H.ry * 4, width: H.rx * 8, height: H.ry * 8))
+}
+
+private func agRoundRect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> Path {
+    Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: max(0, min(r, w / 2, h / 2)))
+}
+
+private func agCircle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path {
+    Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+}
+
+/// The head above ring y, at scale s: a cap's dome.
+private func agDome(_ ctx: GraphicsContext, _ H: MochiH, y: CGFloat, s: CGFloat, _ fill: GraphicsContext.Shading) {
+    var g = ctx
+    g.clip(to: mCapClip(H, y: y, s: s))
+    g.fill(mochiOutfitPath(H.rx * s, H.ry * s), with: fill)
+}
+
+/// The band of the head between rings y0 < y1, at scale s.
+private func agBand(_ ctx: GraphicsContext, _ H: MochiH, y0: CGFloat, y1: CGFloat, s: CGFloat, _ fill: GraphicsContext.Shading) {
+    var g = ctx
+    g.clip(to: mCapClip(H, y: y0, s: s))
+    g.clip(to: mInvert(mCapClip(H, y: y1, s: s), H: H), style: FillStyle(eoFill: true))
+    g.fill(mochiOutfitPath(H.rx * s, H.ry * s), with: fill)
+}
+
+/// Shadow a cap casts on the head just under its edge.
+private func agCapShadow(_ ctx: GraphicsContext, _ H: MochiH, bodyPath: Path, y: CGFloat, a: Double = 0.12) {
+    var g = ctx
+    g.clip(to: bodyPath)
+    g.clip(to: mCapClip(H, y: y - 0.12, s: 1))
+    g.fill(agAll(H), with: .color(agRGBA(30, 30, 50, a)))
+}
+
+/// A flat ring at height y from radius r0 to r1 (head units), longitudes −span…span.
+private func agBrim(_ H: MochiH, y: CGFloat, r0: CGFloat, r1: CGFloat, span: CGFloat, droop: CGFloat = 0) -> Path {
+    let n = 48
+    var p = Path()
+    for i in 0...n {
+        let a = -span + CGFloat(i) / CGFloat(n) * 2 * span
+        let d = droop * pow(abs(sin(a)), 2)
+        let q = mProj(H, (r1 * sin(a), y - d, r1 * cos(a)))
+        if i == 0 { p.move(to: CGPoint(x: q.x, y: q.y)) } else { p.addLine(to: CGPoint(x: q.x, y: q.y)) }
+    }
+    for i in stride(from: n, through: 0, by: -1) {
+        let a = -span + CGFloat(i) / CGFloat(n) * 2 * span
+        let q = mProj(H, (r0 * sin(a), y, r0 * cos(a)))
+        p.addLine(to: CGPoint(x: q.x, y: q.y))
+    }
+    p.closeSubpath()
+    return p
+}
+
+/// A gloss on the upper-right of a cap.
+private func agCapGloss(_ ctx: GraphicsContext, _ H: MochiH, y: CGFloat, s: CGFloat, a: Double) {
+    var g = ctx
+    g.clip(to: mCapClip(H, y: y, s: s))
+    g.clip(to: mochiOutfitPath(H.rx * s, H.ry * s))
+    g.fill(agAll(H), with: agRad([(0, Color.white.opacity(a)), (1, Color.white.opacity(0))],
+                                 H.rx * 0.32, -H.ry * 0.9, 0, H.R * 0.55))
+}
+
+// MARK: Headlamp — Night Shift
+
+private func drawHeadlampFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    let s: CGFloat = 1.04, y0: CGFloat = 0.5, y1: CGFloat = 0.66
+    agCapShadow(ctx, H, bodyPath: bodyPath, y: y0 + 0.08, a: 0.1)
+    agBand(ctx, H, y0: y0, y1: y1, s: s, agLin([(0, Color(hex: "#3A3F4B")), (1, Color(hex: "#22252D"))], 0, -H.ry * 0.7, 0, -H.ry * 0.35))
+    if !simplified {
+        for y in [y0 + 0.025, y1 - 0.025] {
+            ctx.stroke(agPoly(mFrontArc(H, y: y, s: s * 1.002)), with: .color(Color.white.opacity(0.22)),
+                       style: StrokeStyle(lineWidth: H.R * 0.02, dash: [H.R * 0.05, H.R * 0.05]))
+        }
+    }
+    let c = mProj(H, mSurf((y0 + y1) / 2, 0, s * 1.06))
+    guard c.z >= -0.05 else { return }
+    let sq = max(0.35, cos(H.yaw))
+    let w = H.R * 0.42, h = H.R * 0.3
+    // the light it throws
+    var glow = ctx
+    glow.blendMode = .plusLighter
+    glow.fill(agCircle(c.x, c.y, H.R * 0.9), with: agRad([
+        (0, agRGBA(255, 226, 140, 0.55)), (0.4, agRGBA(255, 210, 110, 0.18)), (1, agRGBA(255, 200, 90, 0)),
+    ], c.x, c.y, 0, H.R * 0.9))
+    var g = ctx
+    g.translateBy(x: c.x, y: c.y)
+    g.scaleBy(x: sq, y: 1)
+    g.fill(agRoundRect(-w / 2, -h / 2, w, h, h * 0.35), with: agLin([(0, Color(hex: "#5A606C")), (1, Color(hex: "#2B2F37"))], 0, -h / 2, 0, h / 2))
+    let lens = agCircle(0, 0, h * 0.36)
+    g.fill(lens, with: agRad([(0, Color(hex: "#FFFBE6")), (0.6, Color(hex: "#FFE08A")), (1, Color(hex: "#F5B83D"))], -h * 0.08, -h * 0.1, 0, h * 0.4))
+    g.stroke(lens, with: .color(Color(hex: "#BFC4CC")), lineWidth: H.R * 0.035)
+}
+
+// MARK: Hard hat — CI Fixer
+
+private func drawHardHatFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    let s: CGFloat = 1.09, y: CGFloat = 0.44
+    agCapShadow(ctx, H, bodyPath: bodyPath, y: y + 0.04, a: 0.14)
+    ctx.fill(agBrim(H, y: y, r0: 0.92, r1: 1.3, span: 1.25, droop: 0.06),
+             with: agLin([(0, Color(hex: "#F7C21B")), (1, Color(hex: "#D99A06"))], 0, -H.ry * 0.5, 0, -H.ry * 0.2))
+    var d = ctx
+    d.clip(to: mCapClip(H, y: y, s: s, extraTop: 4))
+    d.fill(Path(ellipseIn: CGRect(x: -H.rx * s, y: -H.ry * 0.06 - H.ry * s * 1.1, width: H.rx * s * 2, height: H.ry * s * 2.2)),
+           with: agLin([(0, Color(hex: "#FFE15A")), (0.55, Color(hex: "#FFC21A")), (1, Color(hex: "#E39A00"))], H.rx * 0.6, -H.ry * 1.25, -H.rx * 0.7, -H.ry * 0.2))
+    if !simplified {
+        var ridge: [P3] = []
+        for i in 0...20 {
+            let q = mProj(H, mSurf(y + 0.06 + (1.04 - y - 0.06) * CGFloat(i) / 20, 0, s * 1.01))
+            if q.z > -0.1 { ridge.append(q) }
+        }
+        if ridge.count > 1 {
+            ctx.stroke(agPoly(ridge), with: .color(agRGBA(255, 245, 200, 0.85)), style: StrokeStyle(lineWidth: H.R * 0.11, lineCap: .round))
+            ctx.stroke(agPoly(ridge), with: .color(agRGBA(170, 110, 0, 0.35)), style: StrokeStyle(lineWidth: H.R * 0.03, lineCap: .round))
+        }
+        let st = mProj(H, mSurf(0.66, 0.62, s * 1.01))
+        if st.z > 0.15 {
+            let k = H.R * 0.11
+            var g = ctx
+            g.translateBy(x: st.x, y: st.y)
+            g.scaleBy(x: max(0.4, st.z), y: 1)
+            g.fill(agCircle(0, 0, k * 1.15), with: .color(Color(hex: "#22C55E")))
+            g.fill(Path(CGRect(x: -k * 0.65, y: -k * 0.2, width: k * 1.3, height: k * 0.4)), with: .color(.white))
+            g.fill(Path(CGRect(x: -k * 0.2, y: -k * 0.65, width: k * 0.4, height: k * 1.3)), with: .color(.white))
+        }
+    }
+    agCapGloss(ctx, H, y: y, s: s, a: 0.4)
+}
+
+// MARK: Monocle — PR Reviewer
+
+private func drawMonocleFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path) {
+    let rollH = MochiH(R: H.R, yaw: H.yaw, pitch: H.pitch + H.roll, physDx: H.physDx, physDy: H.physDy)
+    let e = mEyeFrames(rollH)[1]
+    guard e.visible else { return }
+    let d = H.R * 0.62
+    let sx = e.x + d / 2 * e.fx * 0.7, sy = e.y + d * 0.35
+    let ex = H.rx * 0.78, ey = H.ry * 0.62
+    var chain = Path()
+    chain.move(to: CGPoint(x: sx, y: sy))
+    chain.addQuadCurve(to: CGPoint(x: ex, y: ey), control: CGPoint(x: sx + H.rx * 0.05, y: ey + H.ry * 0.1))
+    var cg = ctx
+    cg.clip(to: bodyPath)
+    cg.stroke(chain, with: .color(Color(hex: "#E7B53C")),
+              style: StrokeStyle(lineWidth: H.R * 0.035, lineCap: .round, dash: [H.R * 0.035, H.R * 0.03]))
+    var g = ctx
+    g.translateBy(x: e.x, y: e.y)
+    g.scaleBy(x: e.fx, y: e.fy)
+    let ring = agCircle(0, 0, d / 2)
+    g.fill(ring, with: .color(agRGBA(200, 230, 255, 0.2)))
+    g.stroke(ring, with: agLin([(0, Color(hex: "#FFE7A0")), (0.5, Color(hex: "#E0A52A")), (1, Color(hex: "#9C6A08"))], -d / 2, -d / 2, d / 2, d / 2),
+             lineWidth: H.R * 0.075)
+    var hi = Path()
+    hi.addArc(center: .zero, radius: d / 2 - H.R * 0.04, startAngle: .radians(.pi * 1.1), endAngle: .radians(.pi * 1.5), clockwise: false)
+    g.stroke(hi, with: .color(Color.white.opacity(0.7)), style: StrokeStyle(lineWidth: H.R * 0.03, lineCap: .round))
+}
+
+// MARK: Knight helm — Deps & Security
+
+private func drawKnightHelmFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    let s: CGFloat = 1.08, y: CGFloat = 0.36
+    agCapShadow(ctx, H, bodyPath: bodyPath, y: y + 0.04, a: 0.16)
+    // plume, behind the crest
+    let top = mProj(H, (0, 1.02 * s, -0.05))
+    var pg = ctx
+    pg.translateBy(x: top.x, y: top.y)
+    pg.rotate(by: .radians(-0.35 + H.physDx * 0.25))
+    let ph = H.R * 0.75
+    for k in 0..<5 {
+        let off = CGFloat(k - 2) * H.R * 0.07
+        var f = Path()
+        f.move(to: CGPoint(x: off * 0.3, y: 0))
+        f.addCurve(to: CGPoint(x: off + H.R * 0.35, y: -ph),
+                   control1: CGPoint(x: off - H.R * 0.2, y: -ph * 0.5), control2: CGPoint(x: off + H.R * 0.1, y: -ph * 0.95))
+        f.addCurve(to: CGPoint(x: off * 0.3 + H.R * 0.08, y: 0),
+                   control1: CGPoint(x: off + H.R * 0.2, y: -ph * 0.6), control2: CGPoint(x: off + H.R * 0.12, y: -ph * 0.3))
+        f.closeSubpath()
+        pg.fill(f, with: .color(Color(hex: k % 2 == 1 ? "#DC2626" : "#EF4444")))
+    }
+    agDome(ctx, H, y: y, s: s, agLin([(0, Color(hex: "#F4F6FA")), (0.45, Color(hex: "#B9C0CC")), (1, Color(hex: "#6B7280"))], H.rx * 0.6, -H.ry * 1.2, -H.rx * 0.8, -H.ry * 0.1))
+    agBand(ctx, H, y0: y, y1: y + 0.14, s: s * 1.02, agLin([(0, Color(hex: "#9AA3B2")), (1, Color(hex: "#5B6372"))], 0, -H.ry * 0.55, 0, -H.ry * 0.25))
+    if !simplified {
+        for k in -4...4 {
+            let q = mProj(H, mSurf(y + 0.07, CGFloat(k) * 0.32, s * 1.03))
+            guard q.z >= 0.1 else { continue }
+            ctx.fill(agCircle(q.x, q.y, H.R * 0.035), with: .color(Color(hex: "#E9EDF3")))
+        }
+    }
+    // nose guard
+    let n0 = mProj(H, mSurf(y + 0.05, 0, s * 1.03))
+    let n1 = mProj(H, mSurf(0.02, 0, 1.02))
+    if n0.z > 0 {
+        var n = Path()
+        n.move(to: CGPoint(x: n0.x - H.R * 0.07, y: n0.y))
+        n.addLine(to: CGPoint(x: n0.x + H.R * 0.07, y: n0.y))
+        n.addLine(to: CGPoint(x: n1.x + H.R * 0.045, y: n1.y))
+        n.addQuadCurve(to: CGPoint(x: n1.x - H.R * 0.045, y: n1.y), control: CGPoint(x: n1.x, y: n1.y + H.R * 0.06))
+        n.closeSubpath()
+        ctx.fill(n, with: agLin([(0, Color(hex: "#C7CDD7")), (1, Color(hex: "#7C8494"))], n0.x - H.R * 0.07, 0, n0.x + H.R * 0.07, 0))
+    }
+    agCapGloss(ctx, H, y: y, s: s, a: 0.55)
+}
+
+// MARK: Deerstalker — Issue Triage
+
+private func drawDeerstalkerFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    let s: CGFloat = 1.07, y: CGFloat = 0.46
+    agCapShadow(ctx, H, bodyPath: bodyPath, y: y + 0.04, a: 0.14)
+    ctx.fill(agBrim(H, y: y, r0: 0.9, r1: 1.42, span: 0.62, droop: -0.1),
+             with: agLin([(0, Color(hex: "#A47148")), (1, Color(hex: "#6F4A2B"))], 0, -H.ry * 0.5, 0, -H.ry * 0.15))
+    agDome(ctx, H, y: y, s: s, agLin([(0, Color(hex: "#C9996A")), (1, Color(hex: "#8B5E3C"))], H.rx * 0.6, -H.ry * 1.2, -H.rx * 0.7, -H.ry * 0.2))
+    if !simplified {
+        var g = ctx
+        g.clip(to: mCapClip(H, y: y, s: s))
+        g.clip(to: mochiOutfitPath(H.rx * s, H.ry * s))
+        for k in -4...4 {
+            var pts: [P3] = []
+            for i in 0...14 {
+                let q = mProj(H, mSurf(y + (0.92 - y) * CGFloat(i) / 14, CGFloat(k) * 0.36, s))
+                if q.z > 0 { pts.append(q) }
+            }
+            if pts.count > 1 { g.stroke(agPoly(pts), with: .color(agRGBA(70, 40, 15, 0.32)), lineWidth: H.R * 0.035) }
+        }
+        for yy: CGFloat in [0.58, 0.72, 0.86] {
+            g.stroke(agPoly(mFrontArc(H, y: yy, s: s)), with: .color(agRGBA(255, 230, 190, 0.28)), lineWidth: H.R * 0.035)
+        }
+    }
+    for sd: CGFloat in [-1, 1] {
+        let b = mProj(H, (sd * 0.78 * s, 0.7 * s, 0.25))
+        var g = ctx
+        g.translateBy(x: b.x, y: b.y)
+        g.rotate(by: .radians(sd * 1.05))
+        var f = Path()
+        f.move(to: CGPoint(x: -H.R * 0.16, y: H.R * 0.04))
+        f.addQuadCurve(to: CGPoint(x: H.R * 0.16, y: H.R * 0.04), control: CGPoint(x: 0, y: -H.R * 0.42))
+        f.closeSubpath()
+        g.fill(f, with: agLin([(0, Color(hex: "#B98557")), (1, Color(hex: "#7A5232"))], 0, -H.R * 0.4, 0, 0))
+    }
+    let t = mProj(H, (0, 1.02 * s, 0.1))
+    for sd: CGFloat in [-1, 1] {
+        var g = ctx
+        g.translateBy(x: t.x + sd * H.R * 0.09, y: t.y)
+        g.rotate(by: .radians(sd * 0.3))
+        g.fill(Path(ellipseIn: CGRect(x: -H.R * 0.09, y: -H.R * 0.05, width: H.R * 0.18, height: H.R * 0.1)), with: .color(Color(hex: "#5C3B1E")))
+    }
+    agCapGloss(ctx, H, y: y, s: s, a: 0.18)
+}
+
+// MARK: Captain hat — Ship Log
+
+private func drawCaptainHatFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    let s: CGFloat = 1.06, y: CGFloat = 0.5
+    agCapShadow(ctx, H, bodyPath: bodyPath, y: y + 0.04, a: 0.16)
+    agDome(ctx, H, y: y + 0.14, s: s * 1.02, agLin([(0, Color.white), (1, Color(hex: "#D7DCE5"))], H.rx * 0.5, -H.ry * 1.2, -H.rx * 0.6, -H.ry * 0.4))
+    let topRing: [P3] = (0...64).map { i in
+        let a = CGFloat(i) / 64 * .pi * 2
+        return mProj(H, (1.12 * sin(a), 1.0, 1.12 * cos(a)))
+    }
+    let tl = topRing.min(by: { $0.x < $1.x })!
+    let tr = topRing.max(by: { $0.x < $1.x })!
+    let bandTop = mFrontArc(H, y: y + 0.16, s: s * 1.02)
+    if bandTop.count > 1 {
+        var side = Path()
+        side.move(to: CGPoint(x: tl.x, y: tl.y))
+        for q in bandTop { side.addLine(to: CGPoint(x: q.x, y: q.y)) }
+        side.addLine(to: CGPoint(x: tr.x, y: tr.y))
+        side.closeSubpath()
+        ctx.fill(side, with: agLin([(0, Color(hex: "#E9ECF2")), (0.4, Color.white), (1, Color(hex: "#C9CFDA"))], tl.x, 0, tr.x, 0))
+    }
+    let top = agClosed(topRing)
+    ctx.fill(top, with: agLin([(0, Color.white), (1, Color(hex: "#E6E9EF"))], 0, -H.ry * 1.3, 0, -H.ry * 0.8))
+    ctx.stroke(top, with: .color(agRGBA(120, 130, 150, 0.35)), lineWidth: H.R * 0.025)
+    agBand(ctx, H, y0: y, y1: y + 0.16, s: s * 1.02, agLin([(0, Color(hex: "#1E2A4A")), (1, Color(hex: "#0F1830"))], 0, -H.ry * 0.6, 0, -H.ry * 0.3))
+    ctx.fill(agBrim(H, y: y, r0: 0.88, r1: 1.28, span: 0.95, droop: -0.06),
+             with: agLin([(0, Color(hex: "#2A2F3A")), (1, Color(hex: "#0B0D12"))], 0, -H.ry * 0.5, 0, -H.ry * 0.15))
+    let cl = mProj(H, mSurf(y + 0.03, -0.75, s * 1.04))
+    let cr = mProj(H, mSurf(y + 0.03, 0.75, s * 1.04))
+    let cc = mProj(H, mSurf(y + 0.01, 0, s * 1.06))
+    guard cc.z > 0 else { return }
+    var cord = Path()
+    cord.move(to: CGPoint(x: cl.x, y: cl.y))
+    cord.addQuadCurve(to: CGPoint(x: cr.x, y: cr.y), control: CGPoint(x: cc.x, y: cc.y + H.R * 0.04))
+    ctx.stroke(cord, with: .color(Color(hex: "#F2C14E")), lineWidth: H.R * 0.04)
+    let a = mProj(H, mSurf(y + 0.1, 0, s * 1.05))
+    let k = H.R * 0.14
+    var g = ctx
+    g.translateBy(x: a.x, y: a.y)
+    g.scaleBy(x: max(0.4, cos(H.yaw)), y: 1)
+    var anchor = Path()
+    anchor.move(to: CGPoint(x: 0, y: -k * 0.75)); anchor.addLine(to: CGPoint(x: 0, y: k * 0.7))
+    anchor.move(to: CGPoint(x: -k * 0.35, y: -k * 0.35)); anchor.addLine(to: CGPoint(x: k * 0.35, y: -k * 0.35))
+    anchor.move(to: CGPoint(x: -k * 0.55, y: k * 0.25))
+    anchor.addQuadCurve(to: CGPoint(x: k * 0.55, y: k * 0.25), control: CGPoint(x: 0, y: k * 0.95))
+    if !simplified { anchor.addEllipse(in: CGRect(x: -k * 0.14, y: -k * 0.99, width: k * 0.28, height: k * 0.28)) }
+    g.stroke(anchor, with: .color(Color(hex: "#F2C14E")), style: StrokeStyle(lineWidth: H.R * 0.035, lineCap: .round))
+}
+
+// MARK: Headset — Prod Watch
+
+private func drawHeadsetFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    let s: CGFloat = 1.07, yc: CGFloat = 0.08
+    var arc: [P3] = []
+    for i in 0...40 {
+        let t = 0.12 + CGFloat(i) / 40 * (.pi - 0.24)
+        let ct = cos(t), st = sin(t)
+        let x = s * (ct < 0 ? -1 : 1) * pow(abs(ct), 2 / kEXP)
+        let yy = s * pow(abs(st), 2 / kEXP)
+        arc.append(mProj(H, (x, max(yy, yc + 0.1), -0.05)))
+    }
+    ctx.stroke(agPoly(arc), with: .color(Color(hex: "#16181D")), style: StrokeStyle(lineWidth: H.R * 0.16, lineCap: .round))
+    ctx.stroke(agPoly(arc), with: .color(Color(hex: "#3A3F4A")), style: StrokeStyle(lineWidth: H.R * 0.07, lineCap: .round))
+    for sd: CGFloat in [-1, 1] {
+        let c = mProj(H, (sd * 1.03 * s, yc, 0))
+        let w = H.R * 0.26, h = H.R * 0.48
+        ctx.fill(agRoundRect(c.x - w / 2, c.y - h / 2, w, h, w * 0.48),
+                 with: agLin([(0, Color(hex: "#2B2F38")), (1, Color(hex: "#101216"))], c.x - w / 2, 0, c.x + w / 2, 0))
+        ctx.fill(agRoundRect(c.x - w * 0.32, c.y - h * 0.36, w * 0.64, h * 0.72, w * 0.3), with: .color(Color(hex: "#3D434F")))
+    }
+    let c = mProj(H, (1.03 * s, yc - 0.12, 0))
+    let m = mProj(H, mSurf(-0.42, 0.32, 1.06))
+    var boom = Path()
+    boom.move(to: CGPoint(x: c.x, y: c.y))
+    boom.addQuadCurve(to: CGPoint(x: m.x, y: m.y), control: CGPoint(x: c.x - H.rx * 0.05, y: m.y + H.ry * 0.05))
+    ctx.stroke(boom, with: .color(Color(hex: "#1C1F26")), lineWidth: H.R * 0.05)
+    ctx.fill(Path(ellipseIn: CGRect(x: m.x - H.R * 0.1, y: m.y - H.R * 0.085, width: H.R * 0.2, height: H.R * 0.17)), with: .color(Color(hex: "#262A33")))
+    if !simplified {
+        let l = mProj(H, (1.03 * s, yc + 0.18, 0.05))
+        ctx.fill(agCircle(l.x, l.y, H.R * 0.045), with: .color(Color(hex: "#34D399")))
+    }
+}
+
+// MARK: Aviator cap — Release Prep
+
+private func drawAviatorFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    let s: CGFloat = 1.06, y: CGFloat = 0.42
+    agCapShadow(ctx, H, bodyPath: bodyPath, y: y + 0.06, a: 0.14)
+    let leather = agLin([(0, Color(hex: "#B7764A")), (0.55, Color(hex: "#8A5130")), (1, Color(hex: "#5E331C"))], H.rx * 0.6, -H.ry * 1.2, -H.rx * 0.7, H.ry * 0.3)
+    for sd: CGFloat in [-1, 1] {
+        var pts: [P3] = []
+        let lon0 = sd * 0.95, lon1 = sd * 1.55
+        for i in 0...10 { pts.append(mProj(H, mSurf(y + 0.02, lon0 + (lon1 - lon0) * CGFloat(i) / 10, s))) }
+        for i in 0...10 {
+            let u = CGFloat(i) / 10
+            let lon = lon1 + (lon0 - lon1) * u
+            pts.append(mProj(H, mSurf(-0.2 - 0.12 * sin(.pi * u), lon, s)))
+        }
+        if pts.allSatisfy({ $0.z < -0.05 }) { continue }
+        ctx.fill(agClosed(pts), with: leather)
+    }
+    agDome(ctx, H, y: y, s: s, leather)
+    if !simplified {
+        var seam: [P3] = []
+        for i in 0...16 {
+            let q = mProj(H, mSurf(y + (1.04 - y) * CGFloat(i) / 16, 0, s * 1.005))
+            if q.z > 0 { seam.append(q) }
+        }
+        if seam.count > 1 {
+            ctx.stroke(agPoly(seam), with: .color(agRGBA(255, 225, 190, 0.5)),
+                       style: StrokeStyle(lineWidth: H.R * 0.025, dash: [H.R * 0.05, H.R * 0.04]))
+        }
+    }
+    let gy = y + 0.2
+    ctx.stroke(agPoly(mFrontArc(H, y: gy, s: s * 1.02)), with: .color(Color(hex: "#4A2A17")), lineWidth: H.R * 0.1)
+    for sd: CGFloat in [-1, 1] {
+        let g = mProj(H, mSurf(gy, sd * 0.36, s * 1.06))
+        guard g.z >= 0.05 else { continue }
+        let r = H.R * 0.2
+        var lg = ctx
+        lg.translateBy(x: g.x, y: g.y)
+        lg.scaleBy(x: max(0.35, g.z), y: 0.9)
+        let lens = agCircle(0, 0, r)
+        lg.fill(lens, with: agRad([(0, Color(hex: "#CFF4FF")), (0.6, Color(hex: "#5FB7D9")), (1, Color(hex: "#2C6E8F"))], -r * 0.3, -r * 0.3, 0, r))
+        lg.stroke(lens, with: agLin([(0, Color(hex: "#E8EDF2")), (1, Color(hex: "#7D8794"))], -r, -r, r, r), lineWidth: H.R * 0.06)
+        lg.fill(agCircle(-r * 0.25, -r * 0.3, r * 0.22), with: .color(Color.white.opacity(0.75)))
+    }
+}
+
+// MARK: Straw hat — Memory Gardener
+
+private let kStrawY: CGFloat = 0.6
+/// The brim's radius (head units): wide enough to shade, short enough to stay inside Mochi's space.
+private let kStrawR: CGFloat = 1.18
+
+private func strawBrimPts(_ H: MochiH) -> [P3] {
+    (0...120).map { i in
+        let a = -.pi + CGFloat(i) / 120 * 2 * .pi
+        let wob = 1 + 0.025 * sin(a * 5 + 0.4)
+        return mProj(H, (kStrawR * wob * sin(a), kStrawY - 0.04 * pow(abs(sin(a)), 2), kStrawR * wob * cos(a)))
+    }
+}
+
+private func drawGardenHatBack(ctx: inout GraphicsContext, H: MochiH) {
+    ctx.fill(agClosed(strawBrimPts(H)), with: agLin([(0, Color(hex: "#C79A45")), (1, Color(hex: "#B07F2E"))], 0, -H.ry, 0, -H.ry * 0.4))
+}
+
+private func drawGardenHatFront(ctx: inout GraphicsContext, H: MochiH, bodyPath: Path, simplified: Bool) {
+    agCapShadow(ctx, H, bodyPath: bodyPath, y: kStrawY - 0.02, a: 0.12)
+    let brim = agClosed(strawBrimPts(H))
+    ctx.fill(brim, with: agLin([(0, Color(hex: "#F3D58A")), (1, Color(hex: "#D9AE5A"))], 0, -H.ry * 1.0, 0, -H.ry * 0.3))
+    if !simplified {
+        var g = ctx
+        g.clip(to: brim)
+        for r: CGFloat in [1.0, 1.09] {
+            let ring: [P3] = (0...60).map { i in
+                let a = -.pi + CGFloat(i) / 60 * 2 * .pi
+                return mProj(H, (r * sin(a), kStrawY, r * cos(a)))
+            }
+            g.stroke(agPoly(ring), with: .color(agRGBA(150, 105, 30, 0.28)), lineWidth: H.R * 0.025)
+        }
+    }
+    let s: CGFloat = 0.98
+    let base = mFrontArc(H, y: kStrawY + 0.02, s: s)
+    guard base.count > 1, let l = base.first, let r = base.last else { return }
+    let topY = kStrawY + 0.42
+    let tl = mProj(H, (-0.72, topY, 0)), trp = mProj(H, (0.72, topY, 0)), tt = mProj(H, (0, topY + 0.14, 0))
+    var cr = Path()
+    cr.move(to: CGPoint(x: l.x, y: l.y))
+    cr.addCurve(to: CGPoint(x: tt.x - H.rx * 0.2, y: tt.y), control1: CGPoint(x: l.x, y: l.y - H.ry * 0.25), control2: CGPoint(x: tl.x, y: tl.y))
+    cr.addQuadCurve(to: CGPoint(x: tt.x + H.rx * 0.2, y: tt.y), control: CGPoint(x: tt.x, y: tt.y - H.ry * 0.03))
+    cr.addCurve(to: CGPoint(x: r.x, y: r.y), control1: CGPoint(x: trp.x, y: trp.y), control2: CGPoint(x: r.x, y: r.y - H.ry * 0.25))
+    for q in base.reversed() { cr.addLine(to: CGPoint(x: q.x, y: q.y)) }
+    cr.closeSubpath()
+    ctx.fill(cr, with: agLin([(0, Color(hex: "#F7DE9A")), (0.6, Color(hex: "#E2B864")), (1, Color(hex: "#C99A45"))], l.x, tt.y, r.x, l.y))
+    var rib = ctx
+    rib.clip(to: cr)
+    rib.stroke(agPoly(mFrontArc(H, y: kStrawY + 0.12, s: s)), with: .color(Color(hex: "#16A34A")), lineWidth: H.ry * 0.16)
+    // the sprout
+    let sb = CGPoint(x: tt.x + H.rx * 0.04, y: tt.y + H.R * 0.02)
+    let stp = CGPoint(x: sb.x + H.R * 0.08 + H.physDx * H.R * 0.1, y: sb.y - H.R * 0.42)
+    var stem = Path()
+    stem.move(to: sb)
+    stem.addQuadCurve(to: stp, control: CGPoint(x: sb.x - H.R * 0.06, y: (sb.y + stp.y) / 2))
+    ctx.stroke(stem, with: .color(Color(hex: "#15803D")), style: StrokeStyle(lineWidth: H.R * 0.05, lineCap: .round))
+    for sd: CGFloat in [-1, 1] {
+        var g = ctx
+        g.translateBy(x: stp.x, y: stp.y)
+        g.rotate(by: .radians(sd * 0.9 - 0.15))
+        var leaf = Path()
+        leaf.move(to: .zero)
+        leaf.addQuadCurve(to: CGPoint(x: 0, y: -H.R * 0.3), control: CGPoint(x: H.R * 0.12, y: -H.R * 0.14))
+        leaf.addQuadCurve(to: .zero, control: CGPoint(x: -H.R * 0.12, y: -H.R * 0.14))
+        g.fill(leaf, with: agLin([(0, Color(hex: "#86EFAC")), (1, Color(hex: "#22C55E"))], 0, -H.R * 0.3, 0, 0))
+    }
+}
+
+/// The agents' hats, for the front dispatcher.
+private func drawAgentHatFront(ctx: inout GraphicsContext, outfit: Outfit, H: MochiH, bodyPath: Path, simplified: Bool) {
+    switch outfit {
+    case .headlamp:    drawHeadlampFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    case .hardHat:     drawHardHatFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    case .knightHelm:  drawKnightHelmFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    case .deerstalker: drawDeerstalkerFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    case .captainHat:  drawCaptainHatFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    case .headset:     drawHeadsetFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    case .aviator:     drawAviatorFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    case .gardenHat:    drawGardenHatFront(ctx: &ctx, H: H, bodyPath: bodyPath, simplified: simplified)
+    default: break
+    }
+}
+
+/// The agents' hats, worn like the other hats (drop on, fly off during a roll).
+let agentHats: Set<Outfit> = [.headlamp, .hardHat, .knightHelm, .deerstalker, .captainHat, .headset, .aviator, .gardenHat]

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Day",
-  "version": "0.5.9",
-  "identifier": "fr.louisraille.Day",
+  "version": "0.8.4",
+  "identifier": "fr.louisraille.coucou",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -15,7 +15,29 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost",
       "devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420"
     },
-    "windows": []
+    "windows": [
+      {
+        "label": "island",
+        "title": "Day",
+        "url": "index.html",
+        "width": 240,
+        "height": 6,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "focus": false,
+        "visible": true,
+        "center": false,
+        "maximizable": false,
+        "minimizable": false,
+        "closable": false,
+        "dragDropEnabled": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions --autoplay-policy=no-user-gesture-required --disable-extensions --disable-background-networking --disable-sync --disable-component-update --disable-default-apps --disable-breakpad --js-flags=--max-old-space-size=128"
+      }
+    ]
   },
   "bundle": {
     "active": true,
@@ -26,11 +48,11 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ],
-    "resources": { "../target/release/Day-hook.exe": "Day-hook.exe" },
-    "copyright": "© Sudhan-2603 Raille",
+    "resources": { "../target/release/coucou-hook.exe": "coucou-hook.exe" },
+    "copyright": "© Sudhan-2603",
     "category": "DeveloperTool",
-    "shortDescription": "Day lives at the top of your screen",
-    "longDescription": "Day puts Day at the top of your screen: it shows your Claude Code sessions and a few integrations, and lets you approve, answer, chat and drop files without leaving what you are doing.",
+    "shortDescription": "Day — Dynamic Island & Agent Companion",
+    "longDescription": "Day lives at the top of your screen: it shows your AI coding sessions, Memory & Graph, Mochis, Room, clipboard history, hardware telemetry, and integrations.",
     "windows": {
       "nsis": {
         "installMode": "currentUser",

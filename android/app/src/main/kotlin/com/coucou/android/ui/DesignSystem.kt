@@ -1,4 +1,4 @@
-package com.Day.android.ui
+package com.coucou.android.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -33,19 +33,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.Day.android.core.MotionPolicy
-import com.Day.android.core.MotionState
-import com.Day.android.core.Radii
-import com.Day.android.core.Spacing
-import com.Day.android.core.Tokens
-import com.Day.android.core.TypeScale
-import com.Day.android.core.TypeStep
+import com.coucou.android.core.MotionPolicy
+import com.coucou.android.core.MotionState
+import com.coucou.android.core.Radii
+import com.coucou.android.core.Spacing
+import com.coucou.android.core.Tokens
+import com.coucou.android.core.TypeScale
+import com.coucou.android.core.TypeStep
 
 // The app's building blocks: panels, pill buttons, the hero panel, the tokens of the (dark) theme.
 
-/** The tokens of the current theme; DayTheme provides them. */
+/** The tokens of the current theme; CoucouTheme provides them. */
 val LocalTokens = staticCompositionLocalOf { Tokens.DARK }
 
 @Composable
@@ -56,7 +57,7 @@ internal fun Long.c() = Color(this)
 
 /**
  * True when motion is reduced: Android's "Remove animations" (unless the user chose otherwise in Settings > Reduce motion), or the
- * Settings choice to always reduce it. Springs and slides become plain fades or jumps, and Day stops his idle animations.
+ * Settings choice to always reduce it. Springs and slides become plain fades or jumps, and Mochi stops his idle animations.
  */
 @Composable
 fun reducedMotion(): Boolean {
@@ -111,11 +112,12 @@ enum class PillKind { PRIMARY, SECONDARY, DANGER }
 /**
  * The PC's buttons: one white (dark theme) pill for the main action, grey pills for the rest, and a
  * grey pill with a red label for what is destructive. 48 dp high, whatever the font size.
+ * [sidePadding]: 22 dp by default; a narrow pill sharing a row with others (a choice row) passes less, so its label isn't cut.
  */
 @Composable
 fun PillButton(
     text: String, onClick: () -> Unit, modifier: Modifier = Modifier, kind: PillKind = PillKind.SECONDARY,
-    enabled: Boolean = true, onDark: Boolean = false, icon: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true, onDark: Boolean = false, icon: (@Composable () -> Unit)? = null, sidePadding: Dp = 22.dp,
 ) {
     val t = tokens()
     // [onDark]: on a hero surface (the hero panel, a sheet, the island): the tokens in force there, dark on the island whatever the theme.
@@ -132,7 +134,7 @@ fun PillButton(
     }
     Row(
         modifier.alpha(if (enabled) 1f else 0.4f).heightIn(min = Spacing.MIN_TOUCH.dp).clip(CircleShape).background(bg.c())
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = sidePadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

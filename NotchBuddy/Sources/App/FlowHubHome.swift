@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// Day Flow → Dictation: hello, today's dictations and the numbers.
+/// Coucou Flow → Dictation: hello, today's dictations and the numbers.
 struct HubHomePage: View {
     @ObservedObject var router: HubRouter
     @ObservedObject private var store = FlowStore.shared

@@ -16,7 +16,7 @@ export const SOUNDS_DIR = resolve(__dirname, "../NotchBuddy/Resources/sounds");
 function sharedSounds(): Plugin {
   const prefix = "/sounds/";
   return {
-    name: "Day-shared-sounds",
+    name: "coucou-shared-sounds",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith(prefix)) return next();
@@ -52,6 +52,9 @@ export default defineConfig({
     // Cargo writes and locks files under target/ while Vite starts; watching them
     // crashes Vite on Windows with EBUSY. Tauri watches src-tauri/ itself.
     watch: { ignored: ["**/target/**", "**/src-tauri/**"] },
+    // Mochi's room uses the Mac's pictures and logos where they are, as the
+    // sounds above: the dev server may read them; the build copies them.
+    fs: { allow: [".", resolve(__dirname, "../NotchBuddy/Assets.xcassets/Room")] },
   },
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
@@ -63,7 +66,7 @@ export default defineConfig({
       input: {
         island: resolve(__dirname, "index.html"),
         settings: resolve(__dirname, "settings.html"),
-        Day: resolve(__dirname, "Day.html"),
+        mochi: resolve(__dirname, "mochi.html"),
         pill: resolve(__dirname, "pill.html"),
       },
       output: {

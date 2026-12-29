@@ -6,9 +6,9 @@ use std::sync::{LazyLock, Mutex};
 
 use keyring::Entry;
 
-const SERVICE: &str = "fr.louisraille.Day";
+const SERVICE: &str = "fr.louisraille.coucou";
 
-/// Every key Day may store. Anything outside this list is refused.
+/// Every key Coucou may store. Anything outside this list is refused.
 pub const KNOWN_KEYS: &[&str] = &[
     "anthropic-api-key",
     "openai-api-key",
@@ -27,7 +27,7 @@ pub const KNOWN_KEYS: &[&str] = &[
     "resend-api-key",
     "notion-api-key",
     "calcom-api-key",
-    // « OK Day »'s answers in an ElevenLabs voice.
+    // « OK Coucou »'s answers in an ElevenLabs voice.
     "elevenlabs-api-key",
 ];
 
@@ -118,6 +118,10 @@ pub const INTERNAL_KEYS: &[&str] = &[
     "phone-relay-room",
     "phone-relay-key",
     "phone-relay-access",
+    // coucou-brain's secrets (brain.rs): the Mochis' API key and the Coucou Cloud token, passed in its
+    // environment when Coucou runs it, never written anywhere else.
+    "brain-mochi-api-key",
+    "brain-cloud-token",
     // WhatsApp's gateway address, its credential (GOWA's user:password or OpenWA's API key) and
     // the webhook's signing secret: set from Settings through whatsapp_save_gateway, read by Rust only.
     "whatsapp-url",
@@ -186,7 +190,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_certificate_sized_secret_round_trips_through_credential_manager() {
-        let entry = keyring::Entry::new("fr.louisraille.Day.test", "phone-link-size-check").unwrap();
+        let entry = keyring::Entry::new("fr.louisraille.coucou.test", "phone-link-size-check").unwrap();
         let big: String = (0..1_200).map(|i| char::from(b"0123456789abcdef"[i % 16])).collect();
         entry.set_password(&big).expect("Credential Manager refused a certificate-sized secret");
         let back = entry.get_password().expect("could not read it back");

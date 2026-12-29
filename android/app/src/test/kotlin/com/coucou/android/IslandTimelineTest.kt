@@ -1,9 +1,9 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.IslandSpec
-import com.Day.android.core.IslandTimeline
-import com.Day.android.core.IslandTimeline.Phase
-import com.Day.android.Day.BotState
+import com.coucou.android.core.IslandSpec
+import com.coucou.android.core.IslandTimeline
+import com.coucou.android.core.IslandTimeline.Phase
+import com.coucou.android.mochi.BotState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -210,6 +210,29 @@ class IslandTimelineTest {
         advance(IslandTimeline.RETRACT_MS)
         t.setActive(approval.copy(fingerprint = "abc"))
         assertEquals(Phase.HIDDEN, t.phase)
+    }
+
+    @Test fun theRecapGivesWayToAFlashAndComesBackAfterIt() {
+        val recap = spec(IslandSpec.Kind.RECAP, BotState.FINISHED, "Your 2026 with Coucou")
+        t.setActive(recap)
+        assertEquals(recap, t.current)
+        assertNull("the recap waits until it is closed", t.nextDeadline())
+        t.flash(finished)
+        assertEquals("an agent that finishes is shown over it", finished, t.current)
+        assertEquals(now + 10_000.0, t.nextDeadline()!!, 0.0)
+        advance(10_000.0)
+        assertEquals(Phase.OPEN, t.phase)
+        assertEquals(recap, t.current)
+        assertNull(t.nextDeadline())
+    }
+
+    @Test fun aWorkingAgentStillComesBeforeTheRecap() {
+        val recap = spec(IslandSpec.Kind.RECAP, BotState.FINISHED)
+        t.setActive(working)
+        t.flash(finished)
+        assertEquals("working keeps the island as before", working, t.current)
+        t.setActive(recap)
+        assertEquals(finished, t.current)
     }
 
     @Test fun aSwipeWhileHiddenDoesNothing() {

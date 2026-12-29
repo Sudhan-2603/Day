@@ -3,7 +3,7 @@
 // The rule from CLAUDE.md is strict and is followed to the letter:
 // read %USERPROFILE%\.claude\settings.json, take a dated backup, merge without
 // touching anybody else's hooks, show the diff, and write only after an explicit
-// click. Uninstall removes Day's entries and nothing else.
+// click. Uninstall removes Coucou's entries and nothing else.
 //
 // The command is only the quoted exe path in forward slashes plus the event name:
 // on Windows Claude Code runs hook commands through Git Bash, and anything with
@@ -38,18 +38,19 @@ pub const HOOK_EVENTS: &[(&str, u64)] = &[
     ("SubagentStop", 10),
 ];
 
-/// Marker that identifies a Day entry inside settings.json.
-const MARKER: &str = "Day-hook";
+/// Marker that identifies a Coucou entry inside settings.json.
+const MARKER: &str = "coucou-hook";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HookStatus {
     pub installed: bool,
-    /// Day's status line relay (plan usage) is the one in settings.json.
+    /// Coucou's status line relay (plan usage) is the one in settings.json.
     pub plan_relay_installed: bool,
     pub settings_path: String,
     pub hook_path: String,
     pub hook_ready: bool,
+    pub relay_error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -108,13 +109,13 @@ fn entry_is_ours(entry: &Value) -> bool {
         .unwrap_or(false)
 }
 
-/// The status line in settings.json is Day's relay (old installs wrote
-/// `Day-hook StatusLine`, new ones `Day-hook --statusline`; both match).
+/// The status line in settings.json is Coucou's relay (old installs wrote
+/// `coucou-hook StatusLine`, new ones `coucou-hook --statusline`; both match).
 fn status_line_is_ours(v: &Value) -> bool {
     v.get("command").and_then(Value::as_str).is_some_and(|c| c.contains(MARKER))
 }
 
-/// Settings with Day's hooks added; everything else is left untouched. A
+/// Settings with Coucou's hooks added; everything else is left untouched. A
 /// `hooks` (or one of its events) that is not what Claude Code documents is
 /// refused rather than replaced.
 fn merged(existing: &Value) -> Result<Value, String> {
@@ -147,10 +148,10 @@ fn merged(existing: &Value) -> Result<Value, String> {
 }
 
 fn unexpected(what: &str) -> String {
-    crate::i18n::tf("settings.json: {what} has an unexpected type — Day has not touched it.", &[("what", what)])
+    crate::i18n::tf("settings.json: {what} has an unexpected type — Coucou has not touched it.", &[("what", what)])
 }
 
-/// Settings with every Day entry removed, and nothing else changed.
+/// Settings with every Coucou entry removed, and nothing else changed.
 fn without_ours(existing: &Value) -> Result<Value, String> {
     let mut root = existing.as_object().cloned().unwrap_or_default();
     let hooks = match root.get("hooks") {
@@ -212,6 +213,7 @@ pub fn status() -> HookStatus {
         settings_path: settings_path().to_string_lossy().to_string(),
         hook_ready: hook_path.exists(),
         hook_path: hook_path.to_string_lossy().to_string(),
+        relay_error: crate::pipe::relay_error(),
     }
 }
 
@@ -240,7 +242,7 @@ pub fn write(install: bool, fingerprint: &str) -> Result<String, String> {
 
 // ── Status line (plan usage) ──────────────────────────────────────────────────
 //
-// Claude Code runs one `statusLine` command and hands it the plan limits. Day
+// Claude Code runs one `statusLine` command and hands it the plan limits. Coucou
 // puts its relay there; a status line the user already had is kept in
 // statusline-previous.json in local_dir() (outside bin/, surviving uninstaller),
 // and the relay still runs it, so it keeps working. Installing and removing it
@@ -272,7 +274,7 @@ fn migrate_status_line_previous(legacy: &Path, new: &Path) {
     }
 }
 
-/// True when the `statusLine` in settings.json is Day's relay.
+/// True when the `statusLine` in settings.json is Coucou's relay.
 pub fn plan_relay_installed(settings: &Value) -> bool {
     settings.get("statusLine").is_some_and(status_line_is_ours)
 }
@@ -365,7 +367,7 @@ fn save_status_line_previous(status_line: &Value) -> std::io::Result<()> {
     config_file::write_like(&path, &path, config_file::pretty(status_line).as_bytes())
 }
 
-/// Copies the relay (Day-hook.exe / Day-hook) into the local data dir's
+/// Copies the relay (coucou-hook.exe / coucou-hook) into the local data dir's
 /// bin/ on launch. In a bundled install it comes from the app resources; in
 /// `tauri dev` it sits next to the app binary in the workspace target directory.
 ///
@@ -379,7 +381,7 @@ pub fn ensure_hook_exe(app: &AppHandle) {
     let Some(dir) = dest.parent() else { return };
     // Nobody else may swap the relay Claude Code runs: its folder is ours only.
     if platform::ensure_private_dir(&settings::local_dir()).is_err()
-        || std::fs::create_dir_all(dir).is_err()
+        || platform::ensure_private_dir(dir).is_err()
     {
         return;
     }
@@ -413,12 +415,26 @@ pub fn ensure_hook_exe(app: &AppHandle) {
 }
 
 #[cfg(windows)]
+fn file_sha256(path: &Path) -> Option<[u8; 32]> {
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut ctx = ring::digest::Context::new(&ring::digest::SHA256);
+    let mut buf = [0u8; 8192];
+    loop {
+        let n = file.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        ctx.update(&buf[..n]);
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(ctx.finish().as_ref());
+    Some(out)
+}
+
+#[cfg(windows)]
 fn install_relay(src: &Path, dest: &Path) {
-    let same = match (std::fs::metadata(src), std::fs::metadata(dest)) {
-        (Ok(a), Ok(b)) => a.len() == b.len() && a.modified().ok() == b.modified().ok(),
-        _ => false,
-    };
-    if same {
+    if matches!((file_sha256(src), file_sha256(dest)), (Some(a), Some(b)) if a == b) {
         return;
     }
     // A hook may be running right now and hold the file open; keeping the old
@@ -456,7 +472,7 @@ mod tests {
 
     #[test]
     fn a_saved_status_line_moves_out_of_bin_without_replacing_a_newer_one() {
-        let dir = std::env::temp_dir().join(format!("Day-statusline-migrate-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("coucou-statusline-migrate-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("bin")).unwrap();
         let (legacy, new) = (dir.join("bin").join("statusline-previous.json"), dir.join("statusline-previous.json"));
@@ -584,7 +600,7 @@ mod tests {
     /// the home directory at a temp directory, and that is process-wide.
     #[test]
     fn writing_backs_up_preserves_and_refuses_a_changed_file() {
-        let tmp = std::env::temp_dir().join(format!("Day-hooks-{}", std::process::id()));
+        let tmp = std::env::temp_dir().join(format!("coucou-hooks-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(tmp.join(".claude")).unwrap();
         std::env::set_var(platform::HOME_VAR, &tmp);
@@ -602,7 +618,7 @@ mod tests {
 
         // Install.
         let plan = preview(true).expect("a BOM must not stop the preview");
-        assert!(plan.diff.contains("Day-hook"), "the diff must show what changes");
+        assert!(plan.diff.contains("coucou-hook"), "the diff must show what changes");
         let backup = write(true, &plan.fingerprint).expect("install should succeed");
 
         // The backup holds the original bytes, BOM and all.
@@ -632,5 +648,23 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"{ broken");
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn install_relay_replaces_same_size_and_mtime_file_with_different_hash() {
+        let dir = std::env::temp_dir().join(format!("coucou-relay-hash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("src.exe");
+        let dest = dir.join("dest.exe");
+        std::fs::write(&src, b"coucou-relay-v2!").unwrap();
+        std::fs::write(&dest, b"tampered-payload").unwrap(); // exact same length (16 bytes)
+        let src_mtime = std::fs::metadata(&src).unwrap().modified().unwrap();
+        std::fs::File::options().write(true).open(&dest).unwrap().set_modified(src_mtime).unwrap();
+
+        install_relay(&src, &dest);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"coucou-relay-v2!");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

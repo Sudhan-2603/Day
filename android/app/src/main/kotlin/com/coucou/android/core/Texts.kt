@@ -1,4 +1,4 @@
-package com.Day.android.core
+package com.coucou.android.core
 
 import java.util.Locale
 

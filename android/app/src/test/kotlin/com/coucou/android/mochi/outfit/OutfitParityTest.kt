@@ -1,6 +1,6 @@
-package com.Day.android.Day.outfit
+package com.coucou.android.mochi.outfit
 
-import com.Day.android.ReferenceFiles
+import com.coucou.android.ReferenceFiles
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -53,6 +53,10 @@ class RecGfx : Gfx {
     override fun stroke(path: Path2D, style: Style, width: Double, cap: Cap, join: Join) {
         ops.put(arr("stroke", segs(path), style(style), width, cap.name.lowercase(), join.name.lowercase()))
     }
+    override fun strokeDashed(path: Path2D, style: Style, width: Double, cap: Cap, join: Join, dash: DoubleArray) {
+        ops.put(arr("strokeDashed", segs(path), style(style), width, cap.name.lowercase(), join.name.lowercase(), JSONArray(dash.toList())))
+    }
+    override fun fillAdditive(path: Path2D, style: Style) { ops.put(arr("fillAdditive", segs(path), style(style))) }
     override fun layer(alpha: Double, block: () -> Unit) {
         val outer = ops
         ops = JSONArray()
@@ -64,7 +68,7 @@ class RecGfx : Gfx {
 }
 
 /**
- * The Kotlin outfits against the TypeScript ones: android/tools/outfit-trace.mjs runs windows/src/Day/outfits.ts
+ * The Kotlin outfits against the TypeScript ones: android/tools/outfit-trace.mjs runs windows/src/mochi/outfits.ts
  * on 297 cases (every outfit, five head poses, the fade and drop-in states, the wardrobe icons) and this test
  * replays the same cases with the port and compares every drawing call, number by number. Skipped without node.
  */
@@ -92,7 +96,7 @@ class OutfitParityTest {
         val ctx = Ctx2D(rec)
         val outfit = Outfit.entries.first { it.id == c.getString("outfit") }
         when (c.getString("kind")) {
-            "icon" -> drawIconDay(ctx, c.getDouble("size"), outfit)
+            "icon" -> drawIconMochi(ctx, c.getDouble("size"), outfit)
             else -> {
                 val hd = c.getJSONObject("head")
                 val st = c.getJSONObject("state")
@@ -139,7 +143,7 @@ class OutfitParityTest {
             val c = cases.getJSONObject(i)
             if (c.getString("kind") == "front" && c.getJSONArray("ops").length() > 0) byOutfit.merge(c.getString("outfit"), 1, Int::plus)
         }
-        // Every outfit but the bunny ears (all of them behind the head) has a front.
-        assertEquals(10, byOutfit.size)
+        // Every outfit but "none" and the bunny ears (all of them behind the head) has a front.
+        assertEquals(Outfit.entries.size - 2, byOutfit.size)
     }
 }

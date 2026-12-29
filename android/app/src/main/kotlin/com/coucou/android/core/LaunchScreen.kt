@@ -1,4 +1,4 @@
-package com.Day.android.core
+package com.coucou.android.core
 
 /**
  * The screens a Widget button may open: a closed list, never a free string. A button carries the [key] of one of these to

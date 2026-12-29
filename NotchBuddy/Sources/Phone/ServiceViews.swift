@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every service Day, connected on the Mac or not.
+/// Every service Mochi, connected on the Mac or not.
 struct ServicesList: View {
     let services: [String: ServiceSnapshot]
 
@@ -36,7 +36,7 @@ struct ServiceRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ServiceDay(pillId: pillId, tone: snapshot?.tone)
+            ServiceMochi(pillId: pillId, tone: snapshot?.tone)
                 .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(pill?.name ?? pillId)
@@ -69,15 +69,15 @@ struct ServiceRow: View {
     }
 }
 
-/// A service Day in his own color, like the little ones in the Mac's notch.
-struct ServiceDay: View {
+/// A service Mochi in his own color, like the little ones in the Mac's notch.
+struct ServiceMochi: View {
     let pillId: String
     let tone: ServiceTone?
     var corner: CGFloat = 11
 
     var body: some View {
         let color = PillCatalog.definition(for: pillId)?.color ?? "#C0C4CC"
-        DayLive(state: tone?.botState ?? .sleeping, bodyHex: color, fps: 60)
+        MochiLive(state: tone?.botState ?? .sleeping, bodyHex: color, fps: 60)
             .padding(4)
             .background(Color(white: 0.16), in: RoundedRectangle(cornerRadius: corner))
     }
@@ -92,6 +92,10 @@ struct ServiceDetailView: View {
     private var pill: PillDefinition? { PillCatalog.definition(for: pillId) }
     /// The Mac didn't answer the last request (asleep, sync off, older build).
     @State private var macSilent = false
+    /// The month shown, for services read month by month (Stripe).
+    @State private var month = ServicePeriod.key(for: Date())
+    @State private var loadingMonth = false
+    private var byMonth: Bool { pillId == "integration_stripe" }
 
     var body: some View {
         ScrollView {
@@ -102,9 +106,12 @@ struct ServiceDetailView: View {
                     if snapshot.tone == .error || snapshot.tone == .warning || link.serviceDetails[pillId] == nil {
                         reasonCard(snapshot)
                     }
+                    if byMonth { monthPicker }
                     // Read live from the service's API by the Mac, with actions.
                     if let detail = link.serviceDetails[pillId] {
                         ServiceLiveDetail(link: link, pillId: pillId, detail: detail)
+                            .opacity(loadingMonth ? 0.45 : 1)
+                            .animation(.easeOut(duration: 0.25), value: loadingMonth)
                     } else {
                         HStack(spacing: 10) {
                             if macSilent {
@@ -135,16 +142,55 @@ struct ServiceDetailView: View {
         .background(Color.black)
         .navigationTitle(pill?.name ?? "Service")
         .navigationBarTitleDisplayMode(.inline)
-        .task { macSilent = !(await link.requestServiceDetail(pillId)) && link.serviceDetails[pillId] == nil }
+        .task { macSilent = !(await link.requestServiceDetail(pillId, period: period)) && link.serviceDetails[pillId] == nil }
         .refreshable {
             macSilent = false
-            macSilent = !(await link.requestServiceDetail(pillId)) && link.serviceDetails[pillId] == nil
+            macSilent = !(await link.requestServiceDetail(pillId, period: period)) && link.serviceDetails[pillId] == nil
+        }
+    }
+
+    private var period: String { byMonth ? month : "" }
+    private var thisMonth: String { ServicePeriod.key(for: Date()) }
+
+    /// ‹ November 2026 › — any month back to two years; the Mac reads that month's payments.
+    private var monthPicker: some View {
+        HStack {
+            Button { show(ServicePeriod.shifted(month, by: -1)) } label: {
+                Image(systemName: "chevron.left").frame(width: 44, height: 36)
+            }
+            .disabled(month <= ServicePeriod.shifted(thisMonth, by: -24))
+            Spacer()
+            HStack(spacing: 8) {
+                Text(ServicePeriod.name(of: month))
+                    .font(.headline)
+                    .contentTransition(.numericText())
+                if loadingMonth { ProgressView().controlSize(.small) }
+            }
+            Spacer()
+            Button { show(ServicePeriod.shifted(month, by: 1)) } label: {
+                Image(systemName: "chevron.right").frame(width: 44, height: 36)
+            }
+            .disabled(month >= thisMonth)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .glassCard(cornerRadius: 18)
+    }
+
+    private func show(_ newMonth: String) {
+        withAnimation(.snappy) { month = newMonth }
+        Haptics.impact()
+        Task {
+            loadingMonth = true
+            _ = await link.requestServiceDetail(pillId, period: newMonth)
+            // Another tap moved on meanwhile: that one shows its own loading.
+            if month == newMonth { loadingMonth = false }
         }
     }
 
     private var header: some View {
         HStack(spacing: 16) {
-            ServiceDay(pillId: pillId, tone: snapshot?.tone, corner: 22)
+            ServiceMochi(pillId: pillId, tone: snapshot?.tone, corner: 22)
                 .frame(width: 84, height: 84)
             VStack(alignment: .leading, spacing: 4) {
                 Text(pill?.name ?? pillId).font(.headline)
@@ -236,7 +282,7 @@ struct ServiceDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Connect \(pill?.name ?? "it") on your Mac")
                 .font(.subheadline.weight(.semibold))
-            Text("Add its key in Day's Settings on your Mac and keep the iPhone switch on (Settings → General → iPhone). What the Mac sees shows up here: no key is stored on your iPhone.")
+            Text("Add its key in Coucou's Settings on your Mac and keep the iPhone switch on (Settings → General → iPhone). What the Mac sees shows up here: no key is stored on your iPhone.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
         }

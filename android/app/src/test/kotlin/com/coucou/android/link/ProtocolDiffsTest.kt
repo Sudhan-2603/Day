@@ -1,4 +1,4 @@
-package com.Day.android.link
+package com.coucou.android.link
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals

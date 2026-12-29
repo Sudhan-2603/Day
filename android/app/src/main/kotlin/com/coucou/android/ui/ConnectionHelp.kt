@@ -1,4 +1,4 @@
-package com.Day.android.ui
+package com.coucou.android.ui
 
 import android.content.Context
 import android.content.Intent
@@ -17,14 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.Day.android.R
-import com.Day.android.app.AppModel
-import com.Day.android.core.IconKind
-import com.Day.android.core.Spacing
-import com.Day.android.core.TypeScale
-import com.Day.android.link.BatteryHint
-import com.Day.android.link.LinkHealthText
-import com.Day.android.link.LinkState
+import com.coucou.android.R
+import com.coucou.android.app.AppModel
+import com.coucou.android.core.IconKind
+import com.coucou.android.core.Spacing
+import com.coucou.android.core.TypeScale
+import com.coucou.android.link.BatteryHint
+import com.coucou.android.link.LinkHealthText
+import com.coucou.android.link.LinkState
 import kotlinx.coroutines.delay
 
 /**
@@ -47,7 +47,7 @@ fun LinkHealthPanel(model: AppModel, onHelp: () -> Unit) {
             if (lines.second.isNotEmpty()) Text(lines.second, style = TypeScale.SECONDARY.style(t.textDim.c()))
         }
         RowDivider()
-        ListRow(stringResource(R.string.diag_title), onClick = onHelp, trailing = { DayIcon(IconKind.CHEVRON, tint = t.textDim.c(), size = 20.dp) })
+        ListRow(stringResource(R.string.diag_title), onClick = onHelp, trailing = { CoucouIcon(IconKind.CHEVRON, tint = t.textDim.c(), size = 20.dp) })
     }
 }
 
@@ -74,12 +74,18 @@ fun BatteryCard(model: AppModel) {
     }
 }
 
-/** Samsung's own steps start in the app's page; elsewhere the list of battery-optimised apps is the direct way. */
+/**
+ * Android's one-tap dialog first (everywhere but Samsung), then its settings screens (order in [BatteryHint.ways]). The app only
+ * asks: the user answers, and MainActivity looks at the setting again when the app comes back.
+ */
 private fun openBatterySettings(context: Context) {
-    val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-    val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-    val order = if (BatteryHint.isSamsung(android.os.Build.MANUFACTURER)) listOf(details, list) else listOf(list, details)
-    for (intent in order) {
+    val packageUri = Uri.parse("package:${context.packageName}")
+    for (way in BatteryHint.ways(BatteryHint.isSamsung(android.os.Build.MANUFACTURER))) {
+        val intent = when (way) {
+            BatteryHint.Way.ALLOW_DIALOG -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
+            BatteryHint.Way.APP_DETAILS -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri)
+            BatteryHint.Way.BATTERY_LIST -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        }
         if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
     }
 }

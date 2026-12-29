@@ -1,6 +1,6 @@
-package com.Day.android.link
+package com.coucou.android.link
 
-import com.Day.android.Day.outfit.Wardrobe
+import com.coucou.android.mochi.outfit.Wardrobe
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

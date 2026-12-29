@@ -2,20 +2,23 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-// Day's Live Activity: on the Lock Screen and in the Dynamic Island while
-// the Mac is locked and an agent is working. The Mac drives it (step 8).
+// Mochi's Live Activity: on the Lock Screen and in the Dynamic Island while an
+// agent works. Like on Botan's screen, Mochi takes the color and the face of
+// the moment (working, thinking, waiting for your OK, done), then leaves once
+// the work is done. The Mac starts it; the iPhone keeps it up to date and ends it.
 
-struct DayLiveActivity: Widget {
+struct MochiLiveActivity: Widget {
     var body: some WidgetConfiguration {
-        ActivityConfiguration(for: DayActivityAttributes.self) { context in
+        ActivityConfiguration(for: MochiActivityAttributes.self) { context in
             LockScreenActivityView(state: context.state, stale: context.isStale)
-                .activityBackgroundTint(Color(white: 0.08))
+                // See-through, like the notifications around it, instead of a black slab.
+                .activityBackgroundTint(Color.black.opacity(0.22))
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    DaySwap(state: state)
+                    MochiSwap(state: state)
                         .frame(width: 44, height: 44)
                         .padding(.leading, 4)
                 }
@@ -34,46 +37,39 @@ struct DayLiveActivity: Widget {
                     .animation(.phaseChange, value: state)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if state.others > 0 {
-                        Text("+\(state.others)")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.trailing, 4)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let since = state.sinceDate, state.isActive {
+                            Text(since, style: .timer)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 52, alignment: .trailing)
+                        }
+                        if state.others > 0 {
+                            Text("+\(state.others)")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
                     }
+                    .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if let fingerprint = state.approval, state.tone == "waiting" {
                         ApprovalButtons(fingerprint: fingerprint, pillId: state.pillId)
                             .padding(.horizontal, 4)
                             .transition(.phaseIn)
-                    } else {
-                        HStack(spacing: 10) {
-                            if state.stepCount > 0 {
-                                StepsBar(index: state.stepIndex, count: state.stepCount, color: state.toneColor)
-                            }
-                            if let since = state.sinceDate, state.isActive {
-                                Text(since, style: .timer)
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 52, alignment: .trailing)
-                            }
-                        }
-                        .padding(.horizontal, 4)
-                        .transition(.phaseIn)
                     }
                 }
             } compactLeading: {
-                DaySwap(state: state)
+                MochiSwap(state: state)
                     .frame(width: 24, height: 24)
             } compactTrailing: {
                 Text(state.compactText)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(state.toneColor)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
+                    .contentTransition(.interpolate)
                     .animation(.phaseChange, value: state.compactText)
             } minimal: {
-                DaySwap(state: state)
+                MochiSwap(state: state)
                     .frame(width: 22, height: 22)
             }
             .keylineTint(state.toneColor)
@@ -82,15 +78,13 @@ struct DayLiveActivity: Widget {
 }
 
 struct LockScreenActivityView: View {
-    let state: DayActivityState
+    let state: MochiActivityState
     let stale: Bool
 
     var body: some View {
         HStack(spacing: 14) {
-            DaySwap(state: state)
-                .padding(6)
-                .frame(width: 52, height: 52)
-                .background(Color.DayTile(hex: state.color), in: RoundedRectangle(cornerRadius: 14))
+            MochiSwap(state: state)
+                .frame(width: 50, height: 50)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(state.agent).font(.headline)
@@ -117,9 +111,6 @@ struct LockScreenActivityView: View {
                     ApprovalButtons(fingerprint: fingerprint, pillId: state.pillId)
                         .padding(.top, 4)
                         .transition(.phaseIn)
-                } else if state.stepCount > 0 && !stale {
-                    StepsBar(index: state.stepIndex, count: state.stepCount, color: state.toneColor)
-                        .transition(.phaseIn)
                 }
             }
             Spacer(minLength: 0)
@@ -133,29 +124,31 @@ struct LockScreenActivityView: View {
     }
 }
 
-/// Day with a little pop when his state changes: the old face fades, the
+/// Mochi with a little pop when his state changes: the old face fades, the
 /// new one grows in.
-struct DaySwap: View {
-    let state: DayActivityState
+struct MochiSwap: View {
+    let state: MochiActivityState
 
     var body: some View {
         ZStack {
-            DayStill(state: state.botState)
+            // Colored like on Botan's screen: blue at work, violet thinking, amber waiting
+            // for your OK, green once done; the badge says the same (dots, "!", "?").
+            MochiStill(state: state.botState, bodyHex: state.botState.mochiBodyHex)
                 .id(state.state)
-                .transition(.DaySwap)
+                .transition(.mochiSwap)
         }
         .animation(.phaseChange, value: state.state)
     }
 }
 
 extension Animation {
-    /// Day's phase changes: a soft spring, inside the 2 s iOS allows.
+    /// Mochi's phase changes: a soft spring, inside the 2 s iOS allows.
     static var phaseChange: Animation { .spring(duration: 0.6, bounce: 0.3) }
 }
 
 extension AnyTransition {
     /// The old face fades out a little bigger, the new one grows in.
-    static var DaySwap: AnyTransition {
+    static var mochiSwap: AnyTransition {
         .asymmetric(insertion: .scale(scale: 0.55).combined(with: .opacity),
                     removal: .scale(scale: 1.15).combined(with: .opacity))
     }
@@ -166,7 +159,7 @@ extension AnyTransition {
     }
 }
 
-/// Deny answers right away; Allow opens Day on the command, where Face ID
+/// Deny answers right away; Allow opens Coucou on the command, where Face ID
 /// confirms before anything is sent.
 struct ApprovalButtons: View {
     let fingerprint: String
@@ -209,7 +202,7 @@ struct StepsBar: View {
     }
 }
 
-extension DayActivityState {
+extension MochiActivityState {
     var sinceDate: Date? { since.map { Date(timeIntervalSince1970: TimeInterval($0)) } }
 
     var toneColor: Color {
@@ -222,14 +215,33 @@ extension DayActivityState {
         }
     }
 
-    /// A few characters next to the camera.
+    /// A word next to the camera: what is going on, not a step count.
     var compactText: String {
         switch tone {
         case "waiting": "OK?"
         case "question": "?"
-        case "error": "!"
-        case "done": "✓"
-        default: stepCount > 0 ? "\(min(stepIndex + 1, stepCount))/\(stepCount)" : "…"
+        case "error": "Error"
+        case "done": "Done"
+        default: botState == .thinking ? "Thinking" : "Working"
         }
+    }
+}
+
+extension BotState {
+    /// Mochi's body on the Lock Screen and in the Dynamic Island: the state's color, softened
+    /// with white (Botan's screen tints him the same way).
+    var mochiBodyHex: String {
+        let hex: UInt32
+        switch self {
+        case .working, .searching: hex = 0x3B9EFF
+        case .thinking: hex = 0x8B5CF6
+        case .approval: hex = 0xF5A524
+        case .question: hex = 0x22D3EE
+        case .error, .ratelimit, .dizzy: hex = 0xF4505E
+        case .finished: hex = 0x34D399
+        default: return "#FFFFFF"
+        }
+        func soft(_ c: UInt32) -> Int { Int((Double(c) * 0.7 + 255 * 0.3).rounded()) }
+        return String(format: "#%02X%02X%02X", soft(hex >> 16 & 0xFF), soft(hex >> 8 & 0xFF), soft(hex & 0xFF))
     }
 }

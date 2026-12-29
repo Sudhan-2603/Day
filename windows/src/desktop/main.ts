@@ -1,6 +1,6 @@
-// The desktop Day's own window (Day.html): draws him, and turns clicks and
+// The desktop Mochi's own window (mochi.html): draws him, and turns clicks and
 // drags on him into pokes, flights home, the wardrobe and a new spot. Port of
-// DesktopBotView + the mouse half of DesktopDayController (DesktopDay.swift).
+// DesktopBotView + the mouse half of DesktopMochiController (DesktopMochi.swift).
 //
 // What he shows comes from the island (DESKTOP_EVENTS.state), where he is from
 // Rust. The page draws only while the window is on screen, at 30 fps awake
@@ -10,17 +10,23 @@
 import { Bridge, emitToWindow, onEvent, type DesktopMode } from "../core/bridge";
 import type { BotEmoteName } from "../core/layout";
 import { Sound } from "../core/sound";
-import { BotEngine } from "../Day/engine";
+import { BotEngine } from "../mochi/engine";
+import { loadUserSkins } from "../mochi/skin-loader";
 import {
   DESKTOP_EVENTS, DOUBLE_CLICK_MS, DRAG_THRESHOLD, PANEL_SIZE, agentActive, gaze, isOverBody,
   layerDragTopLeft, lookOrigin, pointerDistance, shouldSleep, windowDragTopLeft,
   type DesktopSnapshot, type Point,
-} from "../Day/desktop-logic";
+} from "../mochi/desktop-logic";
 
 const ISLAND = "island";
 
+// The user's own skins (<config>/skins), for a skin chosen in the wardrobe: read
+// now and every half minute, so one dropped there later is found too.
+void loadUserSkins();
+window.setInterval(() => void loadUserSkins(), 30_000);
+
 /**
- * Width Day is drawn at. The engine's body radius is 0.3 × width, so this
+ * Width Mochi is drawn at. The engine's body radius is 0.3 × width, so this
  * gives the 28.8 px body the hit test uses, and leaves room around him for
  * hats, hands and hearts inside the 120 px window.
  */
@@ -30,7 +36,7 @@ const SIDE = (PANEL_SIZE - DRAW_W) / 2;
 const AWAKE_FRAME_MS = 1000 / 30;
 const ASLEEP_FRAME_MS = 250;
 
-class DesktopDay {
+class DesktopMochi {
   private engine = new BotEngine();
   private canvas: HTMLCanvasElement;
   private mode: DesktopMode = "off";
@@ -361,5 +367,5 @@ class DesktopDay {
   }
 }
 
-const canvas = document.getElementById("Day");
-if (canvas instanceof HTMLCanvasElement) void new DesktopDay(canvas).start();
+const canvas = document.getElementById("mochi");
+if (canvas instanceof HTMLCanvasElement) void new DesktopMochi(canvas).start();

@@ -1,6 +1,6 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.Languages
+import com.coucou.android.core.Languages
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

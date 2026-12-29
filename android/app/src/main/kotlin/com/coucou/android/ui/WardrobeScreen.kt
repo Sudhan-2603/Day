@@ -1,4 +1,4 @@
-package com.Day.android.ui
+package com.coucou.android.ui
 
 import android.os.SystemClock
 import androidx.annotation.StringRes
@@ -41,19 +41,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.Day.android.R
-import com.Day.android.app.AppModel
-import com.Day.android.core.IconKind
-import com.Day.android.core.Radii
-import com.Day.android.core.Spacing
-import com.Day.android.core.TypeScale
-import com.Day.android.Day.DayEngine
-import com.Day.android.Day.DayView
-import com.Day.android.Day.outfit.ComposeGfx
-import com.Day.android.Day.outfit.Ctx2D
-import com.Day.android.Day.outfit.Outfit
-import com.Day.android.Day.outfit.Wardrobe
-import com.Day.android.Day.outfit.drawIconDay
+import com.coucou.android.R
+import com.coucou.android.app.AppModel
+import com.coucou.android.core.IconKind
+import com.coucou.android.core.Radii
+import com.coucou.android.core.Spacing
+import com.coucou.android.core.TypeScale
+import com.coucou.android.mochi.MochiEngine
+import com.coucou.android.mochi.MochiView
+import com.coucou.android.mochi.outfit.ComposeGfx
+import com.coucou.android.mochi.outfit.Ctx2D
+import com.coucou.android.mochi.outfit.Outfit
+import com.coucou.android.mochi.outfit.Wardrobe
+import com.coucou.android.mochi.outfit.drawIconMochi
+import com.coucou.android.mochi.skin.Skin
+import com.coucou.android.mochi.skin.SkinCatalog
+import com.coucou.android.mochi.skin.drawSkinIcon
 import java.time.LocalDate
 
 /** The name of a wardrobe value, in the app's words. */
@@ -71,10 +74,19 @@ fun outfitLabelRes(id: String): Int = when (id) {
     "witchHat" -> R.string.outfit_witchHat
     "pumpkin" -> R.string.outfit_pumpkin
     "santaHat" -> R.string.outfit_santaHat
+    "headlamp" -> R.string.outfit_headlamp
+    "hardHat" -> R.string.outfit_hardHat
+    "monocle" -> R.string.outfit_monocle
+    "knightHelm" -> R.string.outfit_knightHelm
+    "deerstalker" -> R.string.outfit_deerstalker
+    "captainHat" -> R.string.outfit_captainHat
+    "headset" -> R.string.outfit_headset
+    "aviator" -> R.string.outfit_aviator
+    "gardenHat" -> R.string.outfit_gardenHat
     else -> R.string.outfit_bunnyEars
 }
 
-/** A little Day wearing [outfit], the PC's wardrobe icon (drawn by the same code as the big one). */
+/** A little Mochi wearing [outfit], the PC's wardrobe icon (drawn by the same code as the big one). */
 @Composable
 fun OutfitIcon(outfit: Outfit, size: Dp, modifier: Modifier = Modifier) {
     Canvas(modifier.size(size)) {
@@ -82,11 +94,29 @@ fun OutfitIcon(outfit: Outfit, size: Dp, modifier: Modifier = Modifier) {
             c.save()
             val k = this.size.width / 40f
             c.scale(k, k)
-            drawIconDay(Ctx2D(ComposeGfx(c, Rect(0f, 0f, 40f, 40f))), 40.0, outfit)
+            drawIconMochi(Ctx2D(ComposeGfx(c, Rect(0f, 0f, 40f, 40f))), 40.0, outfit)
             c.restore()
         }
     }
 }
+
+/** A little Mochi wearing a skin (the PC's `drawSkinIcon`: the same picture, drawn from the skin's file). */
+@Composable
+internal fun SkinIcon(skin: Skin, size: Dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        drawIntoCanvas { c ->
+            c.save()
+            val k = this.size.width / 40f
+            c.scale(k, k)
+            drawSkinIcon(Ctx2D(ComposeGfx(c, Rect(0f, 0f, 40f, 40f))), 40.0, skin)
+            c.restore()
+        }
+    }
+}
+
+/** The name shown for a wardrobe value: a skin's own, else the app's translated word for the outfit. */
+@Composable
+private fun selectionLabel(id: String): String = Wardrobe.skinLabel(id) ?: stringResource(outfitLabelRes(id))
 
 /** "None": a crossed-out circle, like the PC's. */
 @Composable
@@ -102,7 +132,7 @@ private fun NoOutfitIcon(size: Dp) {
 }
 
 /**
- * Settings > Day's wardrobe: what Day wears on this phone. Either the same as on the computer (the default),
+ * Settings > Mochi's wardrobe: what Mochi wears on this phone. Either the same as on the computer (the default),
  * or one of the PC's thirteen choices ("Auto" follows the seasons on this phone's calendar). A preview on top.
  */
 @Composable
@@ -110,11 +140,11 @@ fun WardrobeScreen(model: AppModel, onBack: () -> Unit) {
     val t = tokens()
     val s = model.settings
     val clock = remember { { SystemClock.elapsedRealtimeNanos() / 1e6 } }
-    val preview = remember { DayEngine(clock) }
-    val worn = model.dress()
+    val preview = remember { MochiEngine(clock) }
+    val worn = model.wear()
     val first = remember { androidx.compose.runtime.mutableStateOf(true) }
-    LaunchedEffect(worn) {
-        preview.setOutfit(worn, animated = !first.value)
+    LaunchedEffect(worn.outfit, worn.skin?.id) {
+        preview.setWorn(worn.outfit, worn.skin, animated = !first.value)
         first.value = false
     }
     val following = s.outfit == Wardrobe.FOLLOW
@@ -125,8 +155,8 @@ fun WardrobeScreen(model: AppModel, onBack: () -> Unit) {
         item {
             Panel {
                 Column(Modifier.fillMaxWidth().padding(Spacing.INSIDE.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DayView(preview, Modifier.size(120.dp))
-                    Text(stringResource(outfitLabelRes(model.outfitSelection)), style = TypeScale.TITLE.style(t.text.c()), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    MochiView(preview, Modifier.size(120.dp))
+                    Text(selectionLabel(model.outfitSelection), style = TypeScale.TITLE.style(t.text.c()), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(stringResource(R.string.wardrobe_note), style = TypeScale.SECONDARY.style(t.textDim.c()), textAlign = TextAlign.Center)
                 }
             }
@@ -137,15 +167,15 @@ fun WardrobeScreen(model: AppModel, onBack: () -> Unit) {
                     stringResource(R.string.wardrobe_follow), hint = stringResource(R.string.wardrobe_follow_hint),
                     modifier = Modifier.clickable(role = Role.RadioButton) { model.updateSettings(s.copy(outfit = Wardrobe.FOLLOW)) }
                         .semantics { selected = following },
-                    trailing = { if (following) DayIcon(IconKind.CHECK, tint = t.online.c(), size = 22.dp) },
+                    trailing = { if (following) CoucouIcon(IconKind.CHECK, tint = t.online.c(), size = 22.dp) },
                 )
             }
         }
-        items(Wardrobe.SELECTIONS.chunked(3)) { row ->
+        items(Wardrobe.allSelections().chunked(3)) { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(Gap), modifier = Modifier.fillMaxWidth()) {
                 for (id in row) {
                     val chosen = !following && s.outfit == id
-                    val label = stringResource(outfitLabelRes(id))
+                    val label = selectionLabel(id)
                     Box(Modifier.weight(1f)) {
                         OutfitCell(label, chosen, onClick = { model.updateSettings(s.copy(outfit = id)) }) {
                             when (id) {
@@ -157,7 +187,7 @@ fun WardrobeScreen(model: AppModel, onBack: () -> Unit) {
                                         style = TypeScale.LABEL.style(androidx.compose.ui.graphics.Color.White), maxLines = 1,
                                     )
                                 }
-                                else -> OutfitIcon(Wardrobe.outfitOf(id), 56.dp)
+                                else -> SkinCatalog.skinFor(id)?.let { SkinIcon(it, 56.dp) } ?: OutfitIcon(Wardrobe.outfitOf(id), 56.dp)
                             }
                         }
                     }

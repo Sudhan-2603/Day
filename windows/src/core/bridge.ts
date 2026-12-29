@@ -8,6 +8,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { Settings } from "./state";
 import type { RecapHistory, RecapPrefs } from "../recap/summary";
 import type { SpotifyState } from "./spotify";
+import type { YandexMusicState } from "./yandex-music";
 import type { UpdateStatus } from "./update";
 import type { WaIslandView, WaSettingsView, WaTestResult } from "./whatsapp";
 
@@ -19,7 +20,7 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T |
   try {
     return await invoke<T>(cmd, args);
   } catch (err) {
-    console.error(`[Day] ${cmd} failed`, err);
+    console.error(`[coucou] ${cmd} failed`, err);
     return null;
   }
 }
@@ -32,6 +33,8 @@ export interface BootInfo {
   hookPath: string;
   /** False where the OS has no global cursor (Wayland): see Island.followPageCursor. */
   cursorPoll: boolean;
+  /** GNOME's top panel height, logical px (0 elsewhere): see Island.setTopPanel. */
+  topPanel?: number;
 }
 
 /** The phone link (src-tauri/src/phone_link): how it is, never its secrets. */
@@ -49,39 +52,23 @@ export interface PhoneLinkStatus {
 
 export type PhoneRelayState = "off" | "connecting" | "waiting" | "linked" | "accessRefused" | "unreachable" | "roomTaken" | "tooMany";
 
-export interface RealSystemInfo {
-  network_name: string;
-  network_type: string;
-  online: boolean;
-  battery_level: number | null;
-  computer_name: string;
-}
-
-export interface SystemMetrics {
-  cpu_percent: number;
-  ram_used_gb: number;
-  ram_total_gb: number;
-  ram_percent: number;
-  storage_used_gb: number;
-  storage_total_gb: number;
-  storage_percent: number;
-  gpu_name: string;
-  network_rx_mb: number;
-  network_tx_mb: number;
-}
-
 /** The relay switch and address. The access key is write-only: only whether one is stored comes back. */
 export interface PhoneRelayStatus {
   enabled: boolean;
   url: string;
   hasAccess: boolean;
   state: PhoneRelayState;
-  /** The relay settings are shown: for testers (Day_RELAY_SETTINGS=1), or when a relay is already on. */
+  /** The relay settings are shown (the computer decides; since Android 0.7.0 it always does). */
   shown: boolean;
 }
 
 /** Session details for the phone: the switch (off by default). */
 export interface PhoneDetailsStatus {
+  enabled: boolean;
+}
+
+/** Starting a Claude Code session from the phone: the switch (off by default). */
+export interface PhoneLaunchStatus {
   enabled: boolean;
 }
 
@@ -226,6 +213,31 @@ export interface PhoneAnswersStatus {
   enabled: boolean;
 }
 
+export interface PhoneMemoryStatus {
+  enabled: boolean;
+}
+
+export interface RealSystemInfo {
+  network_name: string;
+  network_type: string;
+  online: boolean;
+  battery_level: number | null;
+  computer_name: string;
+}
+
+export interface SystemMetrics {
+  cpu_percent: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  ram_percent: number;
+  storage_used_gb: number;
+  storage_total_gb: number;
+  storage_percent: number;
+  gpu_name: string;
+  network_rx_mb: number;
+  network_tx_mb: number;
+}
+
 export const Bridge = {
   boot: () => call<BootInfo>("boot"),
   /** The system's languages as the webview sees them, for Rust's own texts (i18n.rs). */
@@ -234,7 +246,7 @@ export const Bridge = {
   saveSettings: (settings: Settings) => call<void>("save_settings", { settings }),
 
   /** Read operating system clipboard directly without browser permission popup. */
-  readClipboardText: () => call<string>("read_clipboard_text"),
+  readClipboardText: () => call<string | null>("read_clipboard_text"),
 
   /** Get real operating system status (network, battery, device). */
   getSystemInfo: () => call<RealSystemInfo>("get_system_info"),
@@ -259,6 +271,8 @@ export const Bridge = {
 
   /** Give the window keyboard focus (chat field) and take it away again. */
   focusWindow: (focused: boolean) => call<void>("focus_window", { focused }),
+  /** A keyboard shortcut opened the island: it keeps the keyboard until it folds. */
+  grabKeyboard: () => call<void>("grab_keyboard"),
 
   reposition: () => call<void>("reposition"),
   fitZoom: (dpr: number) => call<boolean>("fit_zoom", { dpr }),
@@ -316,14 +330,14 @@ export const Bridge = {
 
   quit: () => call<void>("quit_app"),
 
-  openSettingsWindow: (page?: string) => call<void>("open_settings_window", { page: page ?? "general" }),
+  openSettingsWindow: () => call<void>("open_settings_window"),
 
-  /** Writes to %LOCALAPPDATA%\Day\Day.log, next to the Rust lines. */
+  /** Writes to %LOCALAPPDATA%\Coucou\coucou.log, next to the Rust lines. */
   log: (message: string) => call<void>("log_line", { message }),
 
   // ── Claude Code hooks ─────────────────────────────────────────────────────
   hooksStatus: () => call<HookStatus>("hooks_status"),
-  /** Pill ID → whether that agent's hooks reach Day (read-only, Mac #183). */
+  /** Pill ID → whether that agent's hooks reach Coucou (read-only, Mac #183). */
   agentHooksStatus: () => call<Record<string, boolean>>("agent_hooks_status"),
   /** Diff to show before anything is written. `install: false` previews removal. */
   hooksPreview: (install: boolean) => callOrThrow<HookPreview>("hooks_preview", { install }),
@@ -374,7 +388,7 @@ export const Bridge = {
   /** "Nobody can act on this" — Claude Code asks in the terminal right away. */
   approvalDecline: (requestId: string) => call<void>("approval_decline", { requestId }),
 
-  // ── Phone link (Day for Android) ───────────────────────────────────────
+  // ── Phone link (Coucou for Android) ───────────────────────────────────────
   phoneLinkStatus: () => call<PhoneLinkStatus>("phone_link_status"),
   /** Only ever from the switch in Settings. Throws with the reason if it cannot start. */
   phoneLinkSetEnabled: (enabled: boolean) => callOrThrow<PhoneLinkStatus>("phone_link_set_enabled", { enabled }),
@@ -387,6 +401,9 @@ export const Bridge = {
   phoneAnswersStatus: () => call<PhoneAnswersStatus>("phone_answers_status"),
   /** Off by default; only from the switch in Settings. Phones are reconnected so they learn about it. */
   phoneAnswersSetEnabled: (enabled: boolean) => callOrThrow<PhoneAnswersStatus>("phone_answers_set_enabled", { enabled }),
+  phoneMemoryStatus: () => call<PhoneMemoryStatus>("phone_memory_status"),
+  /** Off by default; only from the switch in Settings. Phones are reconnected so they learn about it. */
+  phoneMemorySetEnabled: (enabled: boolean) => callOrThrow<PhoneMemoryStatus>("phone_memory_set_enabled", { enabled }),
   phoneDiffsStatus: () => call<PhoneDiffsStatus>("phone_diffs_status"),
   /** Off by default; only from the switch in Settings. Phones are reconnected so they learn about it. */
   phoneDiffsSetEnabled: (enabled: boolean) => callOrThrow<PhoneDiffsStatus>("phone_diffs_set_enabled", { enabled }),
@@ -408,6 +425,11 @@ export const Bridge = {
   phoneRecapStatus: () => call<PhoneRecapStatus>("phone_recap_status"),
   phoneRecapSetEnabled: (enabled: boolean) => callOrThrow<PhoneRecapStatus>("phone_recap_set_enabled", { enabled }),
   phoneLinkPublishRecap: (recap: PhoneLinkRecap | null) => call<void>("phone_link_publish_recap", { recap: recap ?? {} }),
+  phoneLaunchStatus: () => call<PhoneLaunchStatus>("phone_launch_status"),
+  /** "Let the phone start Claude Code sessions" (settings window only). */
+  phoneLaunchSetEnabled: (enabled: boolean) => callOrThrow<PhoneLaunchStatus>("phone_launch_set_enabled", { enabled }),
+  /** The island's projects, as paths: Rust tells a phone their folder names only, and keeps the paths. */
+  phoneLinkPublishProjects: (projects: string[]) => call<void>("phone_link_publish_projects", { projects }),
   phoneChatStatus: () => call<PhoneChatStatus>("phone_chat_status"),
   /** Off by default; only from the switch in Settings. Phones are reconnected so they learn about it. */
   phoneChatSetEnabled: (enabled: boolean) => callOrThrow<PhoneChatStatus>("phone_chat_set_enabled", { enabled }),
@@ -415,7 +437,7 @@ export const Bridge = {
   phoneLinkPublish: (sessions: PhoneLinkSession[], approval: PhoneLinkApproval | null) =>
     call<void>("phone_link_publish", { sessions, approval }),
   phoneLinkPublishQuestion: (question: PhoneLinkQuestion | null) => call<void>("phone_link_publish_question", { question }),
-  /** What Day wears ("auto" or an outfit), for phones that asked for it. */
+  /** What Mochi wears ("auto" or an outfit), for phones that asked for it. */
   phoneLinkPublishPrefs: (outfit: string) => call<void>("phone_link_publish_prefs", { outfit }),
 
   // ── Chat, files, secrets ──────────────────────────────────────────────────
@@ -439,6 +461,10 @@ export const Bridge = {
   ingestFile: (path: string) => callOrThrow<DroppedFile>("ingest_file", { path }),
   /** Only ever tells you whether a key exists — never its value. */
   secretPresent: (key: string) => call<boolean>("secret_present", { key }),
+  /** The user's own skin files (<config>/skins/*.json), as text. */
+  userSkins: () => call<string[]>("user_skins"),
+  /** Opens the user's skins folder in the file manager. */
+  openSkinsFolder: () => call<void>("open_skins_folder"),
   /** Whether Claude can answer: the API key, or else the user's own Claude Code. */
   claudeReady: () => call<boolean>("claude_ready"),
   /** Settings → Chat → Your AI subscriptions: each switch and whether its tool is installed. */
@@ -482,25 +508,25 @@ export const Bridge = {
   /** Opens the folder of the image saved last. */
   recapRevealSaved: () => call<void>("recap_reveal_saved"),
 
-  // ── Day on the desktop (src-tauri/src/desktop.rs) ───────────────────────
-  desktopInfo: () => call<DesktopInfo>("desktop_Day_info"),
+  // ── Mochi on the desktop (src-tauri/src/desktop.rs) ───────────────────────
+  desktopInfo: () => call<DesktopInfo>("desktop_mochi_info"),
   /** Dragged out of the island: (x, y) is the pointer in island-window coordinates. */
-  desktopPickUp: (x: number, y: number) => call<boolean>("desktop_Day_pick_up", { x, y }),
+  desktopPickUp: (x: number, y: number) => call<boolean>("desktop_mochi_pick_up", { x, y }),
   /** Linux: the pointer moved during that drag (Windows carries him from Rust). */
-  desktopCarry: (x: number, y: number) => call<void>("desktop_Day_carry", { x, y }),
-  desktopCarryEnd: (x: number, y: number) => call<void>("desktop_Day_carry_end", { x, y }),
-  /** A drag started on the desktop Day; resolves to his top-left corner. */
-  desktopDragBegin: () => call<[number, number] | null>("desktop_Day_drag_begin"),
+  desktopCarry: (x: number, y: number) => call<void>("desktop_mochi_carry", { x, y }),
+  desktopCarryEnd: (x: number, y: number) => call<void>("desktop_mochi_carry_end", { x, y }),
+  /** A drag started on the desktop Mochi; resolves to his top-left corner. */
+  desktopDragBegin: () => call<[number, number] | null>("desktop_mochi_drag_begin"),
   /** X11: top-left corner, physical pixels. */
-  desktopDragMove: (x: number, y: number) => call<void>("desktop_Day_drag_move", { x, y }),
-  desktopDragEnd: (x: number, y: number) => call<void>("desktop_Day_drag_end", { x, y }),
+  desktopDragMove: (x: number, y: number) => call<void>("desktop_mochi_drag_move", { x, y }),
+  desktopDragEnd: (x: number, y: number) => call<void>("desktop_mochi_drag_end", { x, y }),
   /** From the island to his spot. False: no spot on any connected display.
    *  `anywhere`: the first-visit corner then, rather than staying home. */
-  desktopFlyOut: (anywhere = false) => call<boolean>("desktop_Day_fly_out", { anywhere }),
+  desktopFlyOut: (anywhere = false) => call<boolean>("desktop_mochi_fly_out", { anywhere }),
   /** To the island, then hidden. `forget`: he lives in the island again. */
-  desktopFlyHome: (forget: boolean) => call<boolean>("desktop_Day_fly_home", { forget }),
+  desktopFlyHome: (forget: boolean) => call<boolean>("desktop_mochi_fly_home", { forget }),
   /** Asleep, the cursor poll stops. */
-  desktopSetAsleep: (asleep: boolean) => call<void>("desktop_Day_set_asleep", { asleep }),
+  desktopSetAsleep: (asleep: boolean) => call<void>("desktop_mochi_set_asleep", { asleep }),
 
   // ── Spotify (src-tauri/src/spotify.rs) ────────────────────────────────────
   /** Reads the player again (the card came on screen) and reports it. */
@@ -537,10 +563,20 @@ export const Bridge = {
   whatsappTest: () => call<WaTestResult>("whatsapp_test"),
   /** "Install WhatsApp" / "Update": GOWA from its GitHub releases, on this click only. */
   whatsappInstall: () => call<void>("whatsapp_install"),
+  // ── Yandex Music (src-tauri/src/yandex_music.rs) ──────────────────────────
+  /** Reads the player again (the card came on screen) and reports it. */
+  yandexMusicRefresh: () => call<YandexMusicState | null>("yandex_music_refresh"),
+  /** True when Yandex Music took it. `value`: seconds for seek, 0…100 for volume. */
+  yandexMusicControl: (action: YandexMusicAction, value?: number) =>
+    call<boolean>("yandex_music_control", { action, value: value ?? null }),
+  /** Brings Yandex Music forward or starts it; without it, its download page. */
+  yandexMusicOpen: () => call<boolean>("yandex_music_open"),
+  /** Whether there is a Yandex Music to launch (Settings). */
+  yandexMusicInstalled: () => call<boolean>("yandex_music_installed"),
 
   // ── New versions (src-tauri/src/update.rs) ────────────────────────────────
   updateStatus: () => call<UpdateStatus>("update_status"),
-  /** The island's question or Settings' toggle: may Day look at GitHub on its own? */
+  /** The island's question or Settings' toggle: may Coucou look at GitHub on its own? */
   updateSetConsent: (allowed: boolean) => call<void>("update_set_consent", { allowed }),
   /** "Check now": one look at GitHub, the toggle on or off. */
   updateCheck: () => call<UpdateStatus>("update_check"),
@@ -549,7 +585,7 @@ export const Bridge = {
   /** Settings → Install X: opens the island's update card. */
   updateShow: () => call<void>("update_show"),
   updateLater: () => call<void>("update_later"),
-  /** Blue Day in the tray while a new version waits (tray.rs). */
+  /** Blue Mochi in the tray while a new version waits (tray.rs). */
   trayUpdateHint: (on: boolean) => call<void>("tray_update_hint", { on }),
   updateDismiss: () => call<void>("update_dismiss"),
   /** "Update now" (Windows): download, check the SHA-256, run the installer, quit. */
@@ -559,6 +595,8 @@ export const Bridge = {
 };
 
 export type SpotifyAction = "playPause" | "next" | "previous" | "seek" | "shuffle" | "repeat" | "volume";
+
+export type YandexMusicAction = "playPause" | "next" | "previous" | "seek" | "volume";
 
 export type ShortcutStatus =
   | "active" | "off" | "inUse" | "duplicate" | "invalid"
@@ -577,7 +615,7 @@ export interface ShortcutsReport {
   portal?: "pending" | "active" | null;
 }
 
-/** How the desktop Day's window works here (platform::DesktopMode). */
+/** How the desktop Mochi's window works here (platform::DesktopMode). */
 export type DesktopMode = "poll" | "window" | "layer" | "off";
 
 export interface DesktopInfo {
@@ -586,13 +624,13 @@ export interface DesktopInfo {
   onDesktop: boolean;
 }
 
-/** An event for one window only (island ⇄ desktop Day). Never throws. */
+/** An event for one window only (island ⇄ desktop Mochi). Never throws. */
 export async function emitToWindow(label: string, event: string, payload?: unknown) {
   if (!IS_TAURI) return;
   try {
     await emitTo(label, event, payload);
   } catch (err) {
-    console.error(`[Day] emit ${event} failed`, err);
+    console.error(`[coucou] emit ${event} failed`, err);
   }
 }
 
@@ -641,17 +679,18 @@ export interface DroppedFile {
 
 export interface HookStatus {
   installed: boolean;
-  /** Day's status line relay (plan usage) is the status line in settings.json. */
+  /** Coucou's status line relay (plan usage) is the status line in settings.json. */
   planRelayInstalled: boolean;
   settingsPath: string;
   hookPath: string;
   hookReady: boolean;
+  relayError?: string | null;
 }
 
 /** One agent other than Claude Code, as agents.rs reports it. */
 export interface AgyApprovalsStatus {
   enabled: boolean;
-  /** Day's PreToolUse hook can wait for a click (120 s); older hooks (10 s) must be installed again. */
+  /** Coucou's PreToolUse hook can wait for a click (120 s); older hooks (10 s) must be installed again. */
   hooksReady: boolean;
 }
 
@@ -660,7 +699,7 @@ export interface AgentHookStatus {
   id: string;
   name: string;
   installed: boolean;
-  /** The file (or files, one per line) Day writes. */
+  /** The file (or files, one per line) Coucou writes. */
   path: string;
   hookReady: boolean;
   /** The island can allow or deny this agent's permission requests. */
@@ -687,7 +726,7 @@ export interface HookPreview {
 
 /** Same as `call`, but surfaces the error so the UI can show what went wrong. */
 async function callOrThrow<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  if (!IS_TAURI) throw new Error("not running inside Day");
+  if (!IS_TAURI) throw new Error("not running inside Coucou");
   return invoke<T>(cmd, args);
 }
 
@@ -753,7 +792,7 @@ export async function onDragDrop(handler: (e: DragDropPayload) => void) {
       handler({ type: "drop", paths: [] });
       return;
     }
-    webview.postMessageWithAdditionalObjects("Day-file-drop", files);
+    webview.postMessageWithAdditionalObjects("coucou-file-drop", files);
   };
 
   window.addEventListener("dragenter", onEnter);

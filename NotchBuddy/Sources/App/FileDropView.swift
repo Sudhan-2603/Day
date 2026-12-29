@@ -66,10 +66,11 @@ enum FileDropHandler {
     static func handle(urls: [URL], state: AppState) async {
         guard let url = urls.first else { return }
         let name = url.lastPathComponent
+        // The chat works with the first file; AirDrop, mail and Share send them all.
 
         // Start animation immediately — do NOT block on file copy.
         // Use original URL first; swap to inbox copy once background copy finishes.
-        state.droppedFile = DroppedFile(url: url, name: name)
+        state.droppedFile = DroppedFile(url: url, name: name, originals: urls)
         state.uploadProgress = 0
         state.fileDragOver = false
         state.promptContext = .file(name: name, fileURL: url)
@@ -106,7 +107,7 @@ enum FileDropHandler {
             // Copy failed: the drop keeps pointing at the original file, as before.
             guard let dest = landed else { return }
             await MainActor.run {
-                state.droppedFile = DroppedFile(url: dest, name: name)
+                state.droppedFile = DroppedFile(url: dest, name: name, originals: urls)
                 state.promptContext = .file(name: name, fileURL: dest)
             }
         }
@@ -124,7 +125,7 @@ enum FileDropHandler {
         // Canvas timeline from drop:
         //   T_DROP → T_PROG_START : ≈1.30s  gulp + shrink + bar reveal
         //   T_PROG_START → progEnd: dur      progress bar fills
-        //   progEnd → growEnd     : 0.70s    Day grows back to choose position
+        //   progEnd → growEnd     : 0.70s    Mochi grows back to choose position
         let preProgress = USC.T_PROG_START - USC.T_DROP  // ≈1.30s
 
         // Tick sounds — delayed to sync with canvas progress start

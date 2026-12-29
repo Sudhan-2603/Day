@@ -1,4 +1,4 @@
-package com.Day.android.core
+package com.coucou.android.core
 
 /**
  * Pill catalog, a mirror of windows/src/core/pills.ts (itself PillCatalog.swift).

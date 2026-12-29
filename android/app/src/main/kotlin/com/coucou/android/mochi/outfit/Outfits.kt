@@ -1,6 +1,6 @@
-package com.Day.android.Day.outfit
+package com.coucou.android.mochi.outfit
 
-import com.Day.android.core.Ease
+import com.coucou.android.core.Ease
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -10,7 +10,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
-/** Which outfit is drawn behind and in front of Day. The drawing of each is in OutfitHats.kt and OutfitWear.kt, the shared helpers in OutfitDrawing.kt. */
+/** Which outfit is drawn behind and in front of Mochi. The drawing of each is in OutfitHats.kt and OutfitWear.kt, the shared helpers in OutfitDrawing.kt. */
 
 private fun faceTurnedAway(h: Head) = proj(h, 0.0, 0.0, 1.0).z < 0
 
@@ -21,6 +21,7 @@ private fun drawFace(ctx: Ctx2D, outfit: Outfit, h: Head, body: Path2D, simple: 
         Outfit.SCARF -> scarf(ctx, h)
         Outfit.PUMPKIN -> pumpkin(ctx, h, body, simple)
         Outfit.BOW -> bow(ctx, h)
+        Outfit.MONOCLE -> monocle(ctx, h, body)
         else -> {}
     }
 }
@@ -30,7 +31,7 @@ fun layerAlpha(st: OutfitState): Double {
     return morphFade * min(1.0, st.presence * 2.5)
 }
 
-/** The parts behind Day's body. [ctx] is in body space (translated to the body centre, tilted and squashed like the body). */
+/** The parts behind Mochi's body. [ctx] is in body space (translated to the body centre, tilted and squashed like the body). */
 fun drawOutfitBehind(ctx: Ctx2D, outfit: Outfit, h: Head, st: OutfitState) {
     if (outfit == Outfit.NONE) return
     val alpha = layerAlpha(st)
@@ -52,13 +53,14 @@ fun drawOutfitBehind(ctx: Ctx2D, outfit: Outfit, h: Head, st: OutfitState) {
             Outfit.BUNNY_EARS -> bunnyEars(l, h)
             Outfit.CROWN -> crownPart(l, h, -1, simple)
             Outfit.WITCH_HAT -> witchHatBack(l, h)
+            Outfit.GARDEN_HAT -> gardenHatBack(l, h)
             else -> {}
         }
     }
     ctx.restore()
 }
 
-/** The parts in front of Day, drawn after the body and the eyes. */
+/** The parts in front of Mochi, drawn after the body and the eyes. */
 fun drawOutfitFront(ctx: Ctx2D, outfit: Outfit, h: Head, st: OutfitState) {
     if (outfit == Outfit.NONE || outfit == Outfit.BUNNY_EARS) return
     if (outfit in ON_FACE && faceTurnedAway(h)) return
@@ -75,7 +77,7 @@ fun drawOutfitFront(ctx: Ctx2D, outfit: Outfit, h: Head, st: OutfitState) {
         val hatScale = 0.85 + 0.15 * posP
         ctx.translate(0.0, -(1 - posP) * h.ry)
         ctx.scale(hatScale, hatScale)
-    } else if (outfit == Outfit.SUNGLASSES || outfit == Outfit.ROUND_GLASSES) {
+    } else if (outfit == Outfit.SUNGLASSES || outfit == Outfit.ROUND_GLASSES || outfit == Outfit.MONOCLE) {
         ctx.translate(0.0, (1 - p) * 0.25 * h.ry)
     } else if (outfit == Outfit.SCARF) {
         ctx.translate(0.0, (1 - p) * 0.3 * h.ry)
@@ -89,6 +91,14 @@ fun drawOutfitFront(ctx: Ctx2D, outfit: Outfit, h: Head, st: OutfitState) {
             Outfit.PARTY_HAT -> partyHat(l, h, simple)
             Outfit.CROWN -> crownFront(l, h, body, simple)
             Outfit.WITCH_HAT -> witchHatFront(l, h, body)
+            Outfit.HEADLAMP -> headlamp(l, h, body, simple)
+            Outfit.HARD_HAT -> hardHat(l, h, body, simple)
+            Outfit.KNIGHT_HELM -> knightHelm(l, h, body, simple)
+            Outfit.DEERSTALKER -> deerstalker(l, h, body, simple)
+            Outfit.CAPTAIN_HAT -> captainHat(l, h, body, simple)
+            Outfit.HEADSET -> headset(l, h, simple)
+            Outfit.AVIATOR -> aviator(l, h, body, simple)
+            Outfit.GARDEN_HAT -> gardenHatFront(l, h, body, simple)
             else -> drawFace(l, outfit, h, body, simple)
         }
     }
@@ -99,8 +109,8 @@ fun drawOutfitFront(ctx: Ctx2D, outfit: Outfit, h: Head, st: OutfitState) {
 
 private const val INK = "rgb(26,20,18)"
 
-/** A little Day wearing [outfit], centred in a [size] x [size] icon (the PC's iconDay). */
-fun drawIconDay(ctx: Ctx2D, size: Double, outfit: Outfit) {
+/** A little Mochi wearing [outfit], centred in a [size] x [size] icon (the PC's iconMochi). */
+fun drawIconMochi(ctx: Ctx2D, size: Double, outfit: Outfit) {
     val r = 10.0
     val h = makeHead(r)
     val cx = size / 2

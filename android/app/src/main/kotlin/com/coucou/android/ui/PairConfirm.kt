@@ -1,4 +1,4 @@
-package com.Day.android.ui
+package com.coucou.android.ui
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -6,9 +6,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.Day.android.R
-import com.Day.android.app.AppModel
-import com.Day.android.link.PairingPayload
+import com.coucou.android.R
+import com.coucou.android.app.AppModel
+import com.coucou.android.link.PairingPayload
 
 /**
  * Asked before a scanned code, or a link opened from the camera app, pairs anything. It names the computer and
@@ -24,6 +24,7 @@ fun PairConfirm(model: AppModel, link: String) {
         text = {
             Text(
                 stringResource(R.string.pair_confirm_body, p.host, p.port) +
+                    "\n\n" + stringResource(R.string.pair_confirm_fingerprint, p.formattedFingerprint()) +
                     // The relay's host is shown too: a code that points somewhere else is visible before anything is stored.
                     (p.relay?.relayUrl()?.host?.let { "\n\n" + stringResource(R.string.pair_confirm_relay, it) } ?: "") +
                     if (model.isPaired) "\n\n" + stringResource(R.string.pair_confirm_replace) else "",

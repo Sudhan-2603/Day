@@ -19,9 +19,9 @@ import CloudKit
 final class CloudProbe {
     static let shared = CloudProbe()
 
-    static let containerID = "iCloud.fr.louisraille.Day"
-    static let zoneID = CKRecordZone.ID(zoneName: "Day", ownerName: CKCurrentUserDefaultName)
-    private static let subscriptionID = "Day-zone-mac"
+    static let containerID = "iCloud.fr.louisraille.Coucou"
+    static let zoneID = CKRecordZone.ID(zoneName: "Coucou", ownerName: CKCurrentUserDefaultName)
+    private static let subscriptionID = "coucou-zone-mac"
 
     private let container = CKContainer(identifier: CloudProbe.containerID)
     private var database: CKDatabase { container.privateCloudDatabase }
@@ -39,7 +39,7 @@ final class CloudProbe {
 
     private var appLabel: String {
         #if APPSTORE
-        "DayAppStore"
+        "CoucouAppStore"
         #else
         "NotchBuddy"
         #endif
@@ -77,6 +77,7 @@ final class CloudProbe {
         TurnRecorder.shared.stop()
         #if !APPSTORE
         InstructionRunner.shared.stop()
+        MochiLink.shared.stop()
         #endif
         LiveActivityRelay.shared.stop()
         log("iPhone sync off")
@@ -100,6 +101,7 @@ final class CloudProbe {
         TurnRecorder.shared.start()
         #if !APPSTORE
         InstructionRunner.shared.startIfEnabled()
+        MochiLink.shared.start()
         #endif
         LiveActivityRelay.shared.startIfEnabled()
         // The silent database subscription, so the iPhone's requests (services) wake this Mac.
@@ -138,7 +140,7 @@ final class CloudProbe {
                 return false
             }
             _ = try await database.modifyRecordZones(saving: [CKRecordZone(zoneID: Self.zoneID)], deleting: [])
-            log("zone Day ready")
+            log("zone Coucou ready")
 
             let sub = CKDatabaseSubscription(subscriptionID: Self.subscriptionID)
             let info = CKSubscription.NotificationInfo()
@@ -189,6 +191,7 @@ final class CloudProbe {
         #if !APPSTORE
         // An instruction from the iPhone may be waiting too: no need to wait for the poll.
         Task { await InstructionRunner.shared.checkNow() }
+        Task { await MochiLink.shared.checkNow() }
         #endif
         guard pingTask != nil else { return }   // the Pong fetch is only for the ping test
         log("push received")
@@ -212,7 +215,7 @@ final class CloudProbe {
         } catch let error as CKError where error.code == .changeTokenExpired {
             changeToken = nil
         } catch let error as CKError where error.code == .zoneNotFound {
-            log("zone Day missing, recreating")
+            log("zone Coucou missing, recreating")
             ready = false
         } catch {
             log("fetch (\(source)) failed: \(error.localizedDescription)")

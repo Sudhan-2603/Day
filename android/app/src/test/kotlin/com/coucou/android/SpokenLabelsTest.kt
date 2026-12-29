@@ -1,6 +1,6 @@
-package com.Day.android
+package com.coucou.android
 
-import com.Day.android.core.SpokenLabels
+import com.coucou.android.core.SpokenLabels
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

@@ -1,7 +1,7 @@
 // Island open/close FSM — port of IslandStateMachine.swift.
 // No DOM, no Tauri: it only reports transitions.
 
-export type FsmState = "hidden" | "petit" | "home" | "Day";
+export type FsmState = "hidden" | "petit" | "home" | "coucou";
 
 export class IslandStateMachine {
   state: FsmState = "hidden";
@@ -23,14 +23,12 @@ export class IslandStateMachine {
   }
   /** petit → hidden delay, seconds. */
   petitToHiddenDelay = 60;
-  /** Day → petit once the greeting animation ends (no hover). */
+  /** coucou → petit once the greeting animation ends (no hover). */
   greetAutoCollapseDelay = 0.6;
-  /** Day → petit while the mouse hovers the greeting. */
+  /** coucou → petit while the mouse hovers the greeting. */
   greetHoverCollapseDelay = 10;
   /** An alert waiting for an answer stays open, even when the mouse leaves. */
   pinned = false;
-  /** True only if user explicitly closed the Island via the X button. */
-  explicitlyClosed = false;
   /**
    * Hovering opens the island all the way instead of peeking (Settings →
    * General → Open on hover, off by default), as IslandStateMachine.openOnHover.
@@ -63,8 +61,7 @@ export class IslandStateMachine {
 
   launch() {
     this.cancelTimers();
-    this.explicitlyClosed = false;
-    this.transition("home");
+    this.transition("coucou");
   }
 
   mouseEntered() {
@@ -84,7 +81,7 @@ export class IslandStateMachine {
       case "home":
         this.clear("homeCollapse");
         break;
-      case "Day":
+      case "coucou":
         this.scheduleGreetCollapse(this.greetHoverCollapseDelay);
         break;
     }
@@ -101,7 +98,7 @@ export class IslandStateMachine {
       case "home":
         this.scheduleHomeCollapse();
         break;
-      case "Day":
+      case "coucou":
         this.clear("greetCollapse");
         this.transition("petit");
         break;
@@ -110,7 +107,6 @@ export class IslandStateMachine {
 
   click() {
     this.byHover = false;
-    this.explicitlyClosed = false;
     if (this.state !== "petit") return;
     this.cancelTimers();
     this.transition("home");
@@ -118,13 +114,12 @@ export class IslandStateMachine {
 
   /** Greeting animation finished (T.end). Doesn't override a running hover timer. */
   greetComplete() {
-    if (this.state !== "Day") return;
-    this.transition("home");
+    if (this.state !== "coucou") return;
+    if (this.greetCollapse == null) this.scheduleGreetCollapse(this.greetAutoCollapseDelay);
   }
 
   /** Non-alert work event: show compact from hidden. */
   reveal() {
-    this.explicitlyClosed = false;
     if (this.state !== "hidden") return;
     this.cancelTimers();
     this.transition("petit");
@@ -158,7 +153,6 @@ export class IslandStateMachine {
 
   forceHidden() {
     this.byHover = false;
-    this.explicitlyClosed = true;
     this.cancelTimers();
     this.transition("hidden");
   }
@@ -167,8 +161,8 @@ export class IslandStateMachine {
 
   private schedulePetitHide() {
     this.clear("petitHide");
-    // Stay resting as a compact pill unless explicitly closed
-    if (!this.explicitlyClosed) return;
+    // A card folded away while it waits for an answer keeps the compact island
+    // on screen, so it can be reopened (isHeldOpen on macOS).
     if (this.pinned) return;
     this.petitHide = window.setTimeout(() => {
       this.petitHide = null;
@@ -207,7 +201,7 @@ export class IslandStateMachine {
     this.clear("greetCollapse");
     this.greetCollapse = window.setTimeout(() => {
       this.greetCollapse = null;
-      if (this.state === "Day") this.transition("petit");
+      if (this.state === "coucou") this.transition("petit");
     }, delay * 1000);
   }
 

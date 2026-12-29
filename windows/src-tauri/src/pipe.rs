@@ -1,7 +1,7 @@
-// Relay server for Day-hook.
+// Relay server for coucou-hook.
 //
-// Windows: the named pipe `\\.\pipe\Day-<sid>`, one instance per connection.
-// Linux: the Unix socket `$XDG_RUNTIME_DIR/Day.sock`. Every hook event is
+// Windows: the named pipe `\\.\pipe\coucou-<sid>`, one instance per connection.
+// Linux: the Unix socket `$XDG_RUNTIME_DIR/coucou.sock`. Every hook event is
 // forwarded to the island as a `hook` event. `PermissionRequest` keeps its
 // connection open: it waits for the island's decision and writes it back on the
 // same connection, which is how approving from the island works. Antigravity's
@@ -10,7 +10,7 @@
 // (agy_pre_tool below, agy_approvals.rs).
 //
 // Claude Code is never blocked by us. Three things guarantee it:
-//   * Day-hook gives the connection 300 ms and exits cleanly if we are closed;
+//   * coucou-hook gives the connection 300 ms and exits cleanly if we are closed;
 //   * we only wait for a human once the island has *confirmed* the card is on
 //     screen, so a paused island or a webview that is not listening costs a few
 //     hundred milliseconds, not two minutes;
@@ -20,19 +20,19 @@
 // What we write back is the bare word `allow` or `deny` — or, when the request
 // was Claude Code asking a question, `{"answers":{…}}` with what was picked on
 // the island. Turning either into the documented hookSpecificOutput JSON is
-// Day-hook's job, so the wire format Claude Code expects lives in exactly
+// coucou-hook's job, so the wire format Claude Code expects lives in exactly
 // one place.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 #[cfg(windows)]
-use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
+use tokio::net::windows::named_pipe::NamedPipeServer;
 use tokio::sync::mpsc;
 
 use crate::agy_approvals;
@@ -40,7 +40,7 @@ use crate::island::WINDOW_LABEL;
 use crate::log;
 use crate::session_window;
 
-/// Slightly under Day-hook's own 110 s wait, so we always answer first.
+/// Slightly under coucou-hook's own 110 s wait, so we always answer first.
 const DECISION_TIMEOUT: Duration = Duration::from_secs(108);
 /// How long the island gets to say "the card is up". This is the whole of B4:
 /// without it, an island that is paused, hidden behind a crashed webview or
@@ -64,46 +64,69 @@ pub enum Reply {
 pub struct Pending(pub Mutex<HashMap<String, mpsc::Sender<Reply>>>);
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
+static RELAY_ERROR: LazyLock<Mutex<Option<String>>> = LazyLock::new(|| Mutex::new(None));
 
-/// `\\.\pipe\Day-<sid>` — must match Day-hook's `pipe_path()` exactly.
+/// Last error encountered while opening the hook relay pipe/socket, if any.
+pub fn relay_error() -> Option<String> {
+    RELAY_ERROR.lock().unwrap().clone()
+}
+
+fn set_relay_error(app: &AppHandle, err: Option<String>) {
+    *RELAY_ERROR.lock().unwrap() = err.clone();
+    let _ = app.emit("pipe-error", err);
+}
+
+/// `\\.\pipe\coucou-<sid>` — must match coucou-hook's `pipe_path()` exactly.
 #[cfg(windows)]
 pub fn pipe_name() -> String {
     let key = crate::platform::current_user_sid()
         .unwrap_or_else(|| std::env::var("USERNAME").unwrap_or_else(|_| "user".into()));
-    format!(r"\\.\pipe\Day-{key}")
+    format!(r"\\.\pipe\coucou-{key}")
 }
 
 #[cfg(windows)]
 pub fn start(app: AppHandle) {
+    use std::os::windows::io::AsRawHandle;
+
     tauri::async_runtime::spawn(async move {
         let name = pipe_name();
         // first_pipe_instance also means we refuse to join a pipe somebody else
         // already owns under our name, rather than serving on top of it.
-        let mut server = match ServerOptions::new().first_pipe_instance(true).create(&name) {
+        let mut server = match crate::platform::create_private_pipe(&name, true) {
             Ok(s) => s,
             Err(err) => {
-                log::line(format!("cannot open the relay pipe: {err}"));
+                let msg = format!("cannot open the relay pipe: {err}");
+                log::line(&msg);
+                set_relay_error(&app, Some(msg));
                 return;
             }
         };
+        set_relay_error(&app, None);
         loop {
             if server.connect().await.is_err() {
                 // A failed instance never connects again (#853): listen on a fresh one.
-                if let Ok(fresh) = ServerOptions::new().create(&name) {
+                if let Ok(fresh) = crate::platform::create_private_pipe(&name, false) {
                     server = fresh;
                 }
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 continue;
             }
             // Hand the connected instance to a task and listen on a fresh one.
-            let next = match ServerOptions::new().create(&name) {
+            let next = match crate::platform::create_private_pipe(&name, false) {
                 Ok(s) => s,
                 Err(err) => {
-                    log::line(format!("cannot reopen the relay pipe: {err}"));
+                    let msg = format!("cannot reopen the relay pipe: {err}");
+                    log::line(&msg);
+                    set_relay_error(&app, Some(msg));
                     return;
                 }
             };
             let connected = std::mem::replace(&mut server, next);
+            // Refuse clients that do not run under our own user SID (Linux/macOS parity).
+            if !crate::platform::pipe_client_is_same_user(connected.as_raw_handle()) {
+                log::line("refused a relay connection from another user");
+                continue;
+            }
             let app = app.clone();
             tauri::async_runtime::spawn(async move { handle(app, connected).await });
         }
@@ -117,15 +140,19 @@ pub fn start(app: AppHandle) {
 
     tauri::async_runtime::spawn(async move {
         let Some(path) = crate::platform::relay_socket_path() else {
-            log::line("no private runtime directory ($XDG_RUNTIME_DIR) — Claude Code hooks are inactive");
+            let msg = "no private runtime directory ($XDG_RUNTIME_DIR) — Claude Code hooks are inactive".to_string();
+            log::line(&msg);
+            set_relay_error(&app, Some(msg));
             return;
         };
         // A socket file left behind by a crash answers nothing and can go. One
-        // that answers belongs to a Day that is still running: like
+        // that answers belongs to a Coucou that is still running: like
         // first_pipe_instance on Windows, we refuse to serve on top of it.
         if path.exists() {
             if std::os::unix::net::UnixStream::connect(&path).is_ok() {
-                log::line("another Day already serves the relay socket");
+                let msg = "another Coucou already serves the relay socket".to_string();
+                log::line(&msg);
+                set_relay_error(&app, Some(msg));
                 return;
             }
             let _ = std::fs::remove_file(&path);
@@ -133,10 +160,13 @@ pub fn start(app: AppHandle) {
         let listener = match UnixListener::bind(&path) {
             Ok(l) => l,
             Err(err) => {
-                log::line(format!("cannot open the relay socket: {err}"));
+                let msg = format!("cannot open the relay socket: {err}");
+                log::line(&msg);
+                set_relay_error(&app, Some(msg));
                 return;
             }
         };
+        set_relay_error(&app, None);
         // The runtime directory is already 0700; this is belt and braces.
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
         let uid = unsafe { libc::getuid() };
@@ -226,7 +256,7 @@ async fn handle(app: AppHandle, mut pipe: impl Relay) {
     crate::recap::observe(&app, &payload);
 
     // Antigravity's PreToolUse: its relay waits for one line (agy_approvals.rs).
-    if event == "PreToolUse" && payload.get("Day_kind").and_then(Value::as_str) == Some(agy_approvals::KIND) {
+    if event == "PreToolUse" && payload.get("coucou_kind").and_then(Value::as_str) == Some(agy_approvals::KIND) {
         agy_pre_tool(app, pipe, payload).await;
         return;
     }
@@ -265,8 +295,8 @@ async fn handle(app: AppHandle, mut pipe: impl Relay) {
     };
     app.state::<Pending>().0.lock().unwrap().remove(&id);
 
-    // No decision: say nothing at all. Day-hook then writes nothing to stdout
-    // and Claude Code asks in the terminal, exactly as if Day were closed.
+    // No decision: say nothing at all. coucou-hook then writes nothing to stdout
+    // and Claude Code asks in the terminal, exactly as if Coucou were closed.
     // The island is told, so a card that came up late (or is still up after the
     // long wait) goes instead of holding the view with nobody to answer (#857).
     match decision {
@@ -474,7 +504,7 @@ pub fn decline(app: &AppHandle, request_id: &str) {
 }
 
 /// Called by the island's Allow / Deny buttons. Only ever a bare word: turning
-/// it into Claude Code's JSON is Day-hook's job.
+/// it into Claude Code's JSON is coucou-hook's job.
 pub fn answer(app: &AppHandle, request_id: &str, decision: &str) {
     let word = match decision {
         "allow" | "always" => "allow",

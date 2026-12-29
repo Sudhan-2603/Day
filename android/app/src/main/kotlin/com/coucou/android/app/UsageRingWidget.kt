@@ -1,13 +1,13 @@
-package com.Day.android.app
+package com.coucou.android.app
 
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.view.View
 import android.widget.RemoteViews
-import com.Day.android.R
-import com.Day.android.core.WidgetContent
-import com.Day.android.core.WidgetTone
+import com.coucou.android.R
+import com.coucou.android.core.WidgetContent
+import com.coucou.android.core.WidgetTone
 
 /**
  * The Usage Ring widget: a ring drawn to a bitmap for the plan usage the computer sent (its switch is on), with the

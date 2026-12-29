@@ -1,6 +1,6 @@
-package com.Day.android.Day.outfit
+package com.coucou.android.mochi.outfit
 
-import com.Day.android.core.Ease
+import com.coucou.android.core.Ease
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos

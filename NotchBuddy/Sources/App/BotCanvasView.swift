@@ -6,21 +6,25 @@ import AppKit
 struct BotCanvasView: View {
     @ObservedObject var state: AppState
     var particleOverhang: CGFloat = 0
-    /// When set, overrides island-based eye-tracking (used by desktop Day).
+    /// When set, overrides island-based eye-tracking (used by desktop Mochi).
     /// CGPoint in the same coord space as state.mousePosition (DesktopSpace, y-down).
     var lookOriginOverride: CGPoint? = nil
-    /// Not drawn while true (e.g. the notch copy while Day is on the desktop).
+    /// Not drawn while true (e.g. the notch copy while Mochi is on the desktop).
     var paused: Bool = false
 
     // One engine per view instance (main bot)
     @StateObject private var engine = BotEngine()
 
     var body: some View {
-        // Display refresh rate — every frame on a 60 Hz screen, every frame on ProMotion.
-        // DayFrameClock.advance accumulates the step debt so Day's speed never changes.
-        TimelineView(.animation(paused: state.mode == .hidden || paused)) { timeline in
+        // 60 fps while the island is open, 30 folded in the notch (#1116: at the display rate a
+        // ProMotion Mac redrew him 120 times a second, 35-60 % CPU and as much in WindowServer,
+        // even folded). Each drawn frame runs the engine steps of the display frames it skipped,
+        // so Mochi moves at the same pace on every screen.
+        let fps = MochiFrameClock.fps(open: state.mode == .expanded)
+        TimelineView(.animation(minimumInterval: MochiFrameClock.interval(fps: fps),
+                                paused: state.mode == .hidden || paused)) { timeline in
             // The Canvas must capture the frame's date: a closure that doesn't change from
-            // one tick to the next is not redrawn, and Day froze.
+            // one tick to the next is not redrawn, and Mochi froze.
             let frame = timeline.date
             Canvas { context, size in
                 _ = frame
@@ -28,7 +32,7 @@ struct BotCanvasView: View {
                 engine.lookX = look.x
                 engine.lookY = look.y
                 engine.particleOverhang = particleOverhang
-                // How the Mac feels (DayMood.swift).
+                // How the Mac feels (MochiMood.swift).
                 engine.moodTarget = MachineVitals.shared.mood
                 // Widen slot when file is hovering over the mailbox (morph > 0.5)
                 // Open mouth (hover=0.20R) when file dragged over box; close when not
@@ -51,7 +55,7 @@ struct BotCanvasView: View {
                         ? cgColorFromHex(state.focusTask!.color)
                         : nil
                 }
-                // A new Day waits and Day has nothing else to say: he turns blue, with an arrow.
+                // A new Coucou waits and Mochi has nothing else to say: he turns blue, with an arrow.
                 let updateHint = MacUpdater.shared.hintActive
                     && (state.effectiveState == .idle || state.effectiveState == .sleeping)
                     && state.pendingApproval == nil && state.pendingQuestion == nil
@@ -70,13 +74,15 @@ struct BotCanvasView: View {
                     let active = AppState.shared.activeIntegrations
                     let music = AppState.shared.musicPlaying && active.contains("integration_music")
                     let spotify = SpotifyController.shared.isPlaying && active.contains(SpotifyController.pillId)
-                    guard music || spotify else { return false }
+                    let yandex = YandexMusicController.shared.isPlaying && active.contains(YandexMusicController.pillId)
+                    guard music || spotify || yandex else { return false }
                     let allowed: Set<BotState> = [.idle, .working, .thinking, .searching, .finished]
                     guard allowed.contains(state.effectiveState) else { return false }
                     if state.mode == .compact { return true }
                     guard state.mode == .expanded && state.view == .overview else { return false }
                     return (music && state.focusId == "integration_music")
                         || (spotify && state.focusId == SpotifyController.pillId)
+                        || (yandex && state.focusId == YandexMusicController.pillId)
                     #else
                     return false
                     #endif
@@ -85,8 +91,28 @@ struct BotCanvasView: View {
                 let isWardrobe = state.mode == .expanded && state.view == .wardrobe
                 let isFocusMain = state.focusId == state.mainPillId || state.focusId == nil
                 let showOutfit = isFocusMain || state.mode != .expanded || isWardrobe
-                engine.setOutfit(showOutfit ? state.resolvedOutfit : .none,
-                                 animated: state.view != .wardrobe)
+                var outfit = showOutfit ? state.resolvedOutfit : .none
+                // Open on a pill whose Mochi you dressed: Mochi wears that pill's outfit.
+                if state.mode == .expanded, !isFocusMain, !isWardrobe, let task = state.focusTask {
+                    let own = state.pillOutfit(for: task.pill)
+                    if own != .none { outfit = own }
+                }
+                engine.agentLook = false
+                var accessory = Outfit.none
+                #if !APPSTORE
+                // A Mochi finished: in its card, Mochi wears that Mochi's skin (colour and outfit,
+                // its hat and its face accessory). One setOutfit per frame: two different ones
+                // would restart the fade every frame.
+                if state.mode == .expanded, state.view == .mochi, let skin = MochiCenter.shared.finished {
+                    engine.bodyColor = cgColorFromHex(skin.color)
+                    engine.agentLook = true
+                    let parts = Outfit.mochiParts(skin.outfit)
+                    outfit = parts.head
+                    accessory = parts.face
+                }
+                #endif
+                engine.accessory = accessory
+                engine.setOutfit(outfit, animated: state.view != .wardrobe)
 
                 #if !APPSTORE
                 if state.view == .listening {
@@ -105,10 +131,10 @@ struct BotCanvasView: View {
                 else if engine.voiceSubState != .none { engine.voiceSubState = .none }
                 #endif
 
-                DayFrameClock.advance(engine)
+                MochiFrameClock.advance(engine, fps: fps)
                 var ctx = context
                 engine.applyDance(&ctx, size: size)
-                // Rigid-roll: when Day wears an outfit (presence > 0.05) and is rolling,
+                // Rigid-roll: when Mochi wears an outfit (presence > 0.05) and is rolling,
                 // rotate the entire body+accessories context around the body center so the
                 // whole character genuinely turns. Particles/badge (drawHandsAndExtras) are
                 // drawn outside the rotated context and do not spin.
@@ -200,7 +226,7 @@ struct BotCanvasView: View {
         }
     }
 
-    /// Where Day looks (the pointer), both axes at once: the island geometry and the
+    /// Where Mochi looks (the pointer), both axes at once: the island geometry and the
     /// screen are looked up once per frame instead of twice each.
     private func lookXY(state: AppState) -> (x: CGFloat, y: CGFloat) {
         if let origin = lookOriginOverride {
@@ -255,23 +281,35 @@ struct MiniBotCanvasView: View {
 
 
     var body: some View {
-        // Display refresh rate. Paused in island views that are not shown.
-        TimelineView(.animation(paused: !viewActive)) { timeline in
+        // 30 fps: the minis are small, and several draw at once (#1116). Paused in island
+        // views that are not shown.
+        TimelineView(.animation(minimumInterval: MochiFrameClock.interval(fps: MochiFrameClock.miniFPS),
+                                paused: !viewActive)) { timeline in
             let frame = timeline.date   // see BotCanvasView: redraw on every tick
             Canvas { context, size in
                 _ = frame
                 engine.setDancing(isDancing)
-                DayFrameClock.advance(engine)
+                // the outfit you gave this pill's Mochi in Settings › Active pills (none: bare, as always)
+                let outfit = AppState.shared.pillOutfit(for: task.pill)
+                if outfit != .none { engine.miniWearsOutfit = true }
+                engine.setOutfit(outfit, animated: true)
+                MochiFrameClock.advance(engine, fps: MochiFrameClock.miniFPS)
                 var ctx = context
                 engine.applyDance(&ctx, size: size)
-                engine.draw(context: ctx, size: size)
+                if engine.miniWearsOutfit && engine.outfit != .none {
+                    engine.drawOutfitBehind(context: ctx, size: size)
+                    engine.draw(context: ctx, size: size)
+                    engine.drawOutfitFront(context: ctx, size: size)
+                } else {
+                    engine.draw(context: ctx, size: size)
+                }
             }
         }
         .onChange(of: task.state) { _, newState in
             engine.setState(newState)
         }
         // The colour is set once, when the engine is made: a colour picked in
-        // Settings has to reach a mini Day that is already on screen.
+        // Settings has to reach a mini Mochi that is already on screen.
         .onChange(of: task.color) { _, newColor in
             engine.bodyColor = cgColorFromHex(newColor)
         }
@@ -292,34 +330,31 @@ struct MiniBotCanvasView: View {
 
 // MARK: - Frame clock
 
-/// Day's engine has always moved one `update(dt: 0.05)` per display frame (its look,
-/// colour, springs and particles are tuned to that). Drawing slower than the display must
-/// not slow Day down: each drawn frame runs the steps of the display frames it skipped.
+/// Mochi's engine moves one `update(dt: 0.05)` per 60 Hz frame: his look, colour, springs and
+/// particles are tuned to that. He is drawn at most 60 times a second (30 folded and for the
+/// minis), so a 120 Hz screen no longer doubles his speed and his CPU cost (#1116), and a frame
+/// drawn at 30 fps runs two steps. A fixed number of steps per drawn frame, not the measured
+/// time between renders: that jitter froze him (0 steps) or made him jump (2+) several times
+/// a second.
 @MainActor
-enum DayFrameClock {
-    /// The island screen's refresh rate, looked up at most every 2 s.
-    private static var fpsCache: (value: Double, at: CFTimeInterval) = (60, -10)
-    static var displayFPS: Double {
-        let now = CACurrentMediaTime()
-        if now - fpsCache.at > 2 {
-            let fps = IslandWindowController.islandScreen().maximumFramesPerSecond
-            fpsCache = (Double(min(120, max(30, fps))), now)
-        }
-        return fpsCache.value
-    }
+enum MochiFrameClock {
+    /// The rate the engine is tuned to.
+    static let engineFPS: Double = 60
+    /// The mini Mochis (pills, compact island, corner).
+    static let miniFPS: Double = 30
+
+    /// The main Mochi: 60 while the island is open, 30 folded in the notch.
+    static func fps(open: Bool) -> Double { open ? 60 : 30 }
 
     /// minimumInterval for a target rate, 10 % short: display frames come every 16.6 ms
     /// with jitter, and an interval of exactly 1/60 s skipped every other one (30 fps on a
     /// 60 Hz screen). 60 on a 60 Hz screen draws every frame; on ProMotion, one in two.
     static func interval(fps: Double) -> TimeInterval { 0.9 / fps }
 
-    /// One engine step per drawn frame, exactly as before the frame clock (9 October): a
-    /// perfectly regular rhythm. The step-debt version measured the time between renders,
-    /// and its jitter made frames with 0 steps (Day froze) and frames with 2 or more
-    /// (Day jumped), several times a second: the stutter when the island opens and when
-    /// Day follows the pointer. Day draws at the display rate, so one step per frame
-    /// is one step per display frame, which is what his motion is tuned to.
-    static func advance(_ engine: BotEngine) {
-        engine.update(dt: 0.05)
+    /// Engine steps for one frame drawn at `fps`: 1 at 60, 2 at 30.
+    static func steps(fps: Double) -> Int { max(1, Int((engineFPS / fps).rounded())) }
+
+    static func advance(_ engine: BotEngine, fps: Double = 60) {
+        for _ in 0..<steps(fps: fps) { engine.update(dt: 0.05) }
     }
 }

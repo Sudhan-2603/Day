@@ -1,6 +1,6 @@
 // WhatsApp's reports → the page (src-tauri/src/whatsapp). The parts of WhatsAppController.swift that
 // touch the island: a new message lights the pill with the conversation's name (never the text),
-// Day smiles and the "pop" sound plays — once for a burst, not ten times — and the pill goes back
+// Mochi smiles and the "pop" sound plays — once for a burst, not ten times — and the pill goes back
 // to idle a minute later; the pill gets its small red dot while the gateway is down.
 
 import { Bridge, onEvent } from "../core/bridge";
@@ -75,6 +75,7 @@ export function handlePillEvent(island: WhatsAppHost, e: WaPillEvent, now = perf
         if (x.pillBadge === "finished") x.pillBadge = null;
         State.notify();
       }, RESET_AFTER_MS);
+      (resetTimer as unknown as { unref?: () => void })?.unref?.();
       break;
     }
     case "read":

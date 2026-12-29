@@ -7,7 +7,7 @@ import Foundation
 // service, so it holds no project name, step text, command or path: only the
 // agent, its state and counts.
 
-struct DayActivityState: Codable, Hashable, Sendable {
+struct MochiActivityState: Codable, Hashable, Sendable {
     var pillId: String
     var agent: String       // "VS Code", "Codex"…
     var color: String       // agent color, hex
@@ -17,7 +17,7 @@ struct DayActivityState: Codable, Hashable, Sendable {
     var stepIndex: Int
     var stepCount: Int
     var others: Int         // other sessions still going
-    /// When Day left for the iPhone (Unix seconds): the iPhone counts the
+    /// When Mochi left for the iPhone (Unix seconds): the iPhone counts the
     /// time from it, live. Optional so older pushes still decode.
     var since: Int? = nil
     /// The fingerprint of the command waiting for your OK (an opaque hash,
@@ -46,23 +46,23 @@ struct DayActivityState: Codable, Hashable, Sendable {
 
     static func statusText(state: BotState, urgency: Int, stepIndex: Int, stepCount: Int) -> String {
         switch urgency {
-        case 0: return "waiting for your OK"
-        case 1: return "has a question"
+        case 0: return "Waiting for your OK"
+        case 1: return "Has a question"
         default: break
         }
         switch state {
-        case .working, .thinking, .searching:
-            return stepCount == 0 ? "working" : "working · \(min(stepIndex + 1, stepCount))/\(stepCount)"
-        case .finished: return "✓ done"
-        case .error: return "error"
-        case .ratelimit: return "rate limited"
-        case .sleeping: return "asleep"
-        case .dizzy: return "dizzy"
-        default: return "idle"
+        case .thinking: return "Thinking…"
+        case .working, .searching: return "Working…"
+        case .finished: return "Done"
+        case .error: return "Something failed"
+        case .ratelimit: return "Rate limited"
+        case .sleeping: return "Asleep"
+        case .dizzy: return "Dizzy"
+        default: return "Idle"
         }
     }
 
-    static let placeholder = DayActivityState(
+    static let placeholder = MochiActivityState(
         pillId: "integration_claude", agent: "VS Code", color: "#4A86E8",
         state: "working", statusText: "working · 3/7", tone: "working",
         stepIndex: 2, stepCount: 7, others: 1)
