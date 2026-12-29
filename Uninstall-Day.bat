@@ -36,20 +36,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "Remove-Item \"$desktop\Day.lnk\" -Force -ErrorAction SilentlyContinue; " ^
   "Remove-Item \"$programs\Day.lnk\" -Force -ErrorAction SilentlyContinue;"
 
-:: 3. Remove Windows Registry Uninstall key
+:: 3. Remove Windows Registry Uninstall and autostart keys
 echo [3/4] Removing Windows registry entries...
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Day" /f >nul 2>&1
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "Day" /f >nul 2>&1
 
 :: 4. Clean up application data and install directory
 echo [4/4] Cleaning application files...
 if exist "%DAY_DATA%\bin" rmdir /s /q "%DAY_DATA%\bin" >nul 2>&1
 if exist "%DAY_DATA%\inbox" rmdir /s /q "%DAY_DATA%\inbox" >nul 2>&1
 if exist "%DAY_DATA%\Day.log" del /f /q "%DAY_DATA%\Day.log" >nul 2>&1
+if exist "%DAY_DATA%\panic.log" del /f /q "%DAY_DATA%\panic.log" >nul 2>&1
 
-:: Remove install directory cleanly
-powershell -NoProfile -ExecutionPolicy Bypass -Command ^
-  "Start-Sleep -Milliseconds 500; " ^
-  "if (Test-Path '%INSTALL_DIR%') { Remove-Item -Path '%INSTALL_DIR%' -Recurse -Force -ErrorAction SilentlyContinue }"
+:: Remove install directory after this script exits so it does not lock itself
+start "" /b cmd /c "ping 127.0.0.1 -n 3 >nul && if exist \"%INSTALL_DIR%\" rmdir /s /q \"%INSTALL_DIR%\""
 
 echo.
 echo ========================================================

@@ -30,7 +30,7 @@ export function buildDeviceAlertView(): HTMLElement {
     {
       class: "island-device-alert-pill",
       onclick: () => {
-        SystemAccess.triggerDeviceAlert("wifi", "", "disconnected");
+        SystemAccess.dismissDeviceAlert();
       },
     },
     iconContainer,

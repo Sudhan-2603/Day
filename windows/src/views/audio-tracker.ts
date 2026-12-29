@@ -19,6 +19,7 @@ function formatDuration(sec: number): string {
 export interface AudioTrackerViewHost {
   el: HTMLElement;
   sync(track: AudioTrack): void;
+  dispose?(): void;
 }
 
 export function buildAudioTrackerCard(): AudioTrackerViewHost {
@@ -26,8 +27,8 @@ export function buildAudioTrackerCard(): AudioTrackerViewHost {
   const art = h("div", { class: "audio-art" }, svg(ICONS.musicNote, 22));
 
   // 2. Track & Artist text
-  const titleEl = h("div", { class: "audio-title", text: "Glow" });
-  const artistEl = h("div", { class: "audio-artist", text: "Echo" });
+  const titleEl = h("div", { class: "audio-title", text: "No media playing" });
+  const artistEl = h("div", { class: "audio-artist", text: "System Audio Idle" });
   const metaBox = h("div", { class: "audio-meta" }, titleEl, artistEl);
 
   // 3. Sound equalizer bars (animated waveform)
@@ -41,8 +42,8 @@ export function buildAudioTrackerCard(): AudioTrackerViewHost {
   const topRow = h("div", { class: "audio-top-row" }, art, metaBox, eqWave);
 
   // 4. Audio tracker scrubber line with times
-  const elapsedEl = h("span", { class: "audio-time elapsed", text: "1:20" });
-  const remainingEl = h("span", { class: "audio-time remaining", text: "-2:15" });
+  const elapsedEl = h("span", { class: "audio-time elapsed", text: "0:00" });
+  const remainingEl = h("span", { class: "audio-time remaining", text: "-0:00" });
 
   const progressFill = h("div", { class: "audio-tracker-fill" });
   const progressKnob = h("div", { class: "audio-tracker-knob" });
@@ -67,6 +68,7 @@ export function buildAudioTrackerCard(): AudioTrackerViewHost {
 
   function handleSeek(e: PointerEvent) {
     const rect = progressBar.getBoundingClientRect();
+    if (rect.width <= 0) return;
     const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     SystemAccess.seek(frac);
   }
@@ -93,23 +95,17 @@ export function buildAudioTrackerCard(): AudioTrackerViewHost {
     svg(ICONS.forward, 16),
   );
 
-  const speakerBtn = h(
-    "button",
-    { class: "audio-ctrl-btn speaker-btn", title: "Audio Output", onclick: () => {} },
-    svg(ICONS.speakerOn, 14),
-  );
-
-  const controlsRow = h("div", { class: "audio-controls-row" }, reverseBtn, playPauseBtn, forwardBtn, speakerBtn);
+  const controlsRow = h("div", { class: "audio-controls-row" }, reverseBtn, playPauseBtn, forwardBtn);
 
   const el = h("div", { class: "audio-tracker-card" }, topRow, trackerRow, controlsRow);
 
   const sync = (track: AudioTrack) => {
-    titleEl.textContent = track.title || "Glow";
-    artistEl.textContent = track.artist || "Echo";
+    titleEl.textContent = track.title || "No media playing";
+    artistEl.textContent = track.artist || "System Audio Idle";
 
-    const pos = Math.min(track.position, track.duration);
-    const dur = Math.max(track.duration, 1);
-    const pct = `${(pos / dur) * 100}%`;
+    const dur = Math.max(track.duration, 0);
+    const pos = dur > 0 ? Math.min(Math.max(track.position, 0), dur) : 0;
+    const pct = dur > 0 ? `${(pos / dur) * 100}%` : "0%";
 
     progressFill.style.width = pct;
     progressKnob.style.left = `clamp(0px, calc(${pct} - 5px), calc(100% - 10px))`;
@@ -127,9 +123,9 @@ export function buildAudioTrackerCard(): AudioTrackerViewHost {
   };
 
   sync(SystemAccess.audioTrack);
-  SystemAccess.onAudioChange((t) => sync(t));
+  const unsub = SystemAccess.onAudioChange((t) => sync(t));
 
-  return { el, sync };
+  return { el, sync, dispose: unsub };
 }
 
 /** Builds the compact pill audio waveform & title for the compact island */
@@ -140,7 +136,7 @@ export function buildCompactAudioPill(): HTMLElement {
   const wave3 = h("i", { class: "mini-wave wave-3" });
   const waveEl = h("div", { class: "compact-audio-wave" }, wave1, wave2, wave3);
 
-  const titleEl = h("span", { class: "compact-audio-title", text: "Glow" });
+  const titleEl = h("span", { class: "compact-audio-title", text: "No media playing" });
 
   const pill = h(
     "div",
@@ -159,7 +155,7 @@ export function buildCompactAudioPill(): HTMLElement {
 
   SystemAccess.onAudioChange((track) => {
     pill.classList.toggle("active", track.playing);
-    titleEl.textContent = track.title;
+    titleEl.textContent = track.title || "No media playing";
     waveEl.classList.toggle("playing", track.playing);
   });
 

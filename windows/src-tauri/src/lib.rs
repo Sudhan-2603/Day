@@ -189,17 +189,22 @@ pub struct RealSystemInfo {
 /// Query actual system network, battery, and workstation info.
 #[tauri::command]
 fn get_system_info() -> RealSystemInfo {
-    let computer_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into());
+    let computer_name = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .or_else(|_| std::fs::read_to_string("/etc/hostname").map(|s| s.trim().to_string()))
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| if cfg!(windows) { "Windows PC".into() } else { "Linux PC".into() });
     let mut network_name = "Local Network".to_string();
-    let mut network_type = "WiFi".to_string();
-    let mut online = false;
+    let mut network_type = if cfg!(windows) { "WiFi".to_string() } else { "Network".to_string() };
+    let mut online = !cfg!(windows);
     let mut battery_level = None;
 
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let script = r#"[PSCustomObject]@{ name = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); alias = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty InterfaceAlias -First 1); conn = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv4Connectivity -First 1); battery = (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -ExpandProperty EstimatedChargeRemaining -First 1) } | ConvertTo-Json -Compress"#;
+        let script = r#"[PSCustomObject]@{ name = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); alias = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty InterfaceAlias -First 1); conn = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv4Connectivity -First 1); conn6 = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv6Connectivity -First 1); battery = (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -ExpandProperty EstimatedChargeRemaining -First 1) } | ConvertTo-Json -Compress"#;
         if let Ok(output) = std::process::Command::new("powershell")
             .args(&["-NoProfile", "-Command", script])
             .creation_flags(CREATE_NO_WINDOW)
@@ -218,11 +223,49 @@ fn get_system_info() -> RealSystemInfo {
                             network_type = a.to_string();
                         }
                     }
-                    if let Some(c) = v.get("conn").and_then(|x| x.as_i64()) {
-                        online = c == 4;
-                    }
+                    let v4_ok = v.get("conn").and_then(|x| x.as_i64()) == Some(4);
+                    let v6_ok = v.get("conn6").and_then(|x| x.as_i64()) == Some(4);
+                    online = v4_ok || v6_ok;
                     if let Some(b) = v.get("battery").and_then(|x| x.as_i64()) {
                         battery_level = Some(b);
+                    }
+                }
+            } else {
+                online = true;
+            }
+        } else {
+            online = true;
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(entries) = std::fs::read_dir("/sys/class/net") {
+            let mut found_up = false;
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name == "lo" {
+                    continue;
+                }
+                let state = std::fs::read_to_string(entry.path().join("operstate")).unwrap_or_default();
+                if state.trim() == "up" {
+                    network_name = name.clone();
+                    network_type = if name.starts_with("wl") { "Wi-Fi".to_string() } else { "Ethernet".to_string() };
+                    found_up = true;
+                    break;
+                }
+            }
+            online = found_up;
+        }
+        if let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") {
+            for entry in entries.flatten() {
+                let kind = std::fs::read_to_string(entry.path().join("type")).unwrap_or_default();
+                if kind.trim() == "Battery" {
+                    if let Ok(cap) = std::fs::read_to_string(entry.path().join("capacity")) {
+                        if let Ok(level) = cap.trim().parse::<i64>() {
+                            battery_level = Some(level);
+                            break;
+                        }
                     }
                 }
             }
@@ -338,6 +381,9 @@ fn set_collapsed(app: AppHandle, shared: State<Shared>, collapsed: bool, width: 
         shared.gate.set_active(false);
     }
     island::apply_geometry(&app, &pref, collapsed.then_some(size));
+    if let Some(win) = island::window(&app) {
+        webview_memory::set_low(&win, collapsed);
+    }
     // The closed island must always take the mouse, and a resize invalidates the flag.
     island::refresh_click_through(&app, &shared.gate);
     shared.gate.set_active(!collapsed);
@@ -890,7 +936,17 @@ fn shortcuts_suspend(app: AppHandle, shared: State<Shared>, suspended: bool) {
 /// for the *same* arguments as the island (see `additionalBrowserArgs` in
 /// tauri.conf.json) — a mismatch makes the second window come up blank, with no
 /// error anywhere.
-pub(crate) const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required";
+pub(crate) const BROWSER_ARGS: &str = concat!(
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions ",
+    "--autoplay-policy=no-user-gesture-required ",
+    "--disable-extensions ",
+    "--disable-background-networking ",
+    "--disable-sync ",
+    "--disable-component-update ",
+    "--disable-default-apps ",
+    "--disable-breakpad ",
+    "--js-flags=--max-old-space-size=128"
+);
 
 /// In a dev build the pages are served by Vite, so the second window needs the
 /// absolute dev URL; a bundled build resolves it inside the app bundle.
@@ -931,7 +987,7 @@ fn create_settings_window(app: &AppHandle) {
         .inner_size(1100.0, 720.0)
         .min_inner_size(820.0, 560.0)
         .resizable(true)
-        .visible(true)
+        .visible(false)
         .center()
         .build()
     {
@@ -953,8 +1009,8 @@ fn create_settings_window(app: &AppHandle) {
                 }
                 _ => {}
             });
-            webview_memory::set_low(&win, false);
-            set_hub_shown(&win, true);
+            webview_memory::set_low(&win, true);
+            set_hub_shown(&win, false);
             startup_trace("settings memory target done");
         }
         Err(err) => {
@@ -1034,6 +1090,34 @@ fn open_settings_window(app: AppHandle, page: Option<String>) {
     show_hub(&app, Some(page.as_deref().unwrap_or("general")));
 }
 
+fn resolve_static_path(root: &std::path::Path, request_path: &str) -> Option<std::path::PathBuf> {
+    let raw = request_path.split('?').next().unwrap_or(request_path);
+    let trimmed = raw.trim_start_matches('/');
+    if trimmed.contains('\0') || trimmed.contains('\\') || trimmed.contains(':') || trimmed.contains('%') {
+        return None;
+    }
+    let rel = if trimmed.is_empty() || trimmed == "settings" || trimmed == "settings.html" {
+        "settings.html"
+    } else {
+        trimmed
+    };
+    let rel_path = std::path::Path::new(rel);
+    if rel_path.is_absolute()
+        || rel_path
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+    {
+        return None;
+    }
+    let canonical_root = root.canonicalize().ok()?;
+    let target = canonical_root.join(rel_path).canonicalize().ok()?;
+    if target.starts_with(&canonical_root) && target.is_file() {
+        Some(target)
+    } else {
+        None
+    }
+}
+
 fn start_localhost_server() {
     std::thread::spawn(|| {
         let listener = match std::net::TcpListener::bind("127.0.0.1:1420") {
@@ -1042,23 +1126,30 @@ fn start_localhost_server() {
         };
         for stream in listener.incoming() {
             if let Ok(mut stream) = stream {
+                let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let _ = stream.set_write_timeout(Some(std::time::Duration::from_secs(5)));
                 std::thread::spawn(move || {
-                    let mut buffer = [0u8; 2048];
+                    let mut buffer = [0u8; 4096];
                     use std::io::{Read, Write};
                     if let Ok(n) = stream.read(&mut buffer) {
+                        if n == 0 {
+                            return;
+                        }
                         let req = String::from_utf8_lossy(&buffer[..n]);
                         let first_line = req.lines().next().unwrap_or("");
                         let mut parts = first_line.split_whitespace();
-                        let _method = parts.next().unwrap_or("");
+                        let method = parts.next().unwrap_or("");
+                        if method != "GET" && method != "HEAD" {
+                            let body = b"Method Not Allowed";
+                            let response = format!(
+                                "HTTP/1.1 405 Method Not Allowed\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                body.len()
+                            );
+                            let _ = stream.write_all(response.as_bytes());
+                            let _ = stream.write_all(body);
+                            return;
+                        }
                         let path = parts.next().unwrap_or("/");
-
-                        let clean_path = path.trim_start_matches('/');
-                        let clean_path = clean_path.split('?').next().unwrap_or(clean_path);
-                        let subpath = if clean_path.is_empty() || clean_path == "settings" || clean_path == "settings.html" {
-                            "settings.html"
-                        } else {
-                            clean_path
-                        };
 
                         let candidate_dirs = [
                             std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("dist"))),
@@ -1066,14 +1157,12 @@ fn start_localhost_server() {
                             std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("windows/dist"))),
                             std::env::current_dir().ok().map(|d| d.join("windows/dist")),
                             std::env::current_dir().ok().map(|d| d.join("dist")),
-                            Some(std::path::PathBuf::from(r"C:\Users\sudhan\Documents\Projects\Day-main\windows\dist")),
                         ];
 
                         let mut file_bytes = None;
                         let mut resolved_path = None;
                         for cand in candidate_dirs.into_iter().flatten() {
-                            let target = cand.join(subpath);
-                            if target.exists() && target.is_file() {
+                            if let Some(target) = resolve_static_path(&cand, path) {
                                 if let Ok(data) = std::fs::read(&target) {
                                     file_bytes = Some(data);
                                     resolved_path = Some(target);
@@ -1086,29 +1175,37 @@ fn start_localhost_server() {
                             let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
                             let mime = match ext {
                                 "html" => "text/html; charset=utf-8",
-                                "js" => "application/javascript; charset=utf-8",
+                                "js" | "mjs" => "application/javascript; charset=utf-8",
                                 "css" => "text/css; charset=utf-8",
                                 "svg" => "image/svg+xml",
                                 "png" => "image/png",
+                                "ico" => "image/x-icon",
+                                "webp" => "image/webp",
+                                "woff2" => "font/woff2",
                                 "wav" => "audio/wav",
-                                "json" => "application/json",
+                                "json" => "application/json; charset=utf-8",
+                                "txt" => "text/plain; charset=utf-8",
                                 _ => "application/octet-stream",
                             };
                             let response = format!(
-                                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n",
+                                "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
                                 mime,
                                 bytes.len()
                             );
                             let _ = stream.write_all(response.as_bytes());
-                            let _ = stream.write_all(&bytes);
+                            if method == "GET" {
+                                let _ = stream.write_all(&bytes);
+                            }
                         } else {
                             let body = b"<h1>404 Not Found</h1>";
                             let response = format!(
-                                "HTTP/1.1 404 Not Found\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                "HTTP/1.1 404 Not Found\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                                 body.len()
                             );
                             let _ = stream.write_all(response.as_bytes());
-                            let _ = stream.write_all(body);
+                            if method == "GET" {
+                                let _ = stream.write_all(body);
+                            }
                         }
                     }
                 });
@@ -1420,8 +1517,6 @@ pub fn run() {
             let open_window = flow::get(&handle).map(|f| f.store.lock().unwrap().prefs.open_at_launch).unwrap_or(true);
             if open_window && !launched_at_login() {
                 let _ = handle.emit_to(island::WINDOW_LABEL, "tray", "open");
-            }
-            if !launched_at_login() {
                 show_hub(&handle, Some("general"));
             }
             Ok(())
@@ -1429,8 +1524,11 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Day")
         .run(|app, event| match event {
-            tauri::RunEvent::ExitRequested { api, .. } => {
-                api.prevent_exit();
+            tauri::RunEvent::ExitRequested { code, api, .. } => {
+                // Keep the app alive when only a window closes; allow explicit app.exit(code).
+                if code.is_none() {
+                    api.prevent_exit();
+                }
             }
             tauri::RunEvent::Exit => {
                 // Withdraw the phone link's announcement on the local network before the process ends.

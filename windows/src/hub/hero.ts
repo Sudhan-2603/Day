@@ -100,6 +100,11 @@ export function setWindowShown(shown: boolean) {
     if (fallback !== null) window.clearTimeout(fallback);
     frame = null;
     fallback = null;
+    // Free GPU/RAM backing stores while the Settings/Hub window is hidden.
+    for (const a of live) {
+      if (a.el.width !== 0) a.el.width = 0;
+      if (a.el.height !== 0) a.el.height = 0;
+    }
   }
   wake();
 }
@@ -132,7 +137,7 @@ function add(a: Animated) {
 }
 
 function fit(canvas: HTMLCanvasElement): { w: number; h: number; ctx: CanvasRenderingContext2D | null } {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const dpr = Math.min(1.5, window.devicePixelRatio || 1);
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
@@ -183,7 +188,7 @@ export function backdrop(canvas: HTMLCanvasElement, color: string, pointerFrom: 
   pointerFrom.addEventListener("pointerleave", () => (pointer = null));
 
   const seed = (w: number, h: number) => {
-    const count = Math.round(Math.min(90, Math.max(24, (w * h) / 2600)));
+    const count = Math.round(Math.min(45, Math.max(16, (w * h) / 4800)));
     particles = Array.from({ length: count }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,

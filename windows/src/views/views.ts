@@ -82,6 +82,8 @@ export interface ViewHost {
   tick?(nowMs: number): boolean | void;
   /** Ctrl+O / Ctrl+E while the view is on screen (island/shortcuts.ts). */
   command?(command: ViewCommand): void;
+  /** Releases timers/listeners before the view is unmounted to free RAM. */
+  dispose?(): void;
 }
 
 // ── Shared pieces ─────────────────────────────────────────────────────────────
@@ -921,7 +923,7 @@ function buildSettings(actions: ViewActions): ViewHost {
         style: "display:flex;align-items:center;width:100%;justify-content:space-between;padding:4px 0;font-size:12px;color:#38bdf8",
         onclick: () => {
           void Bridge.openUrl("http://localhost:1420/settings.html");
-          if (typeof window !== "undefined" && !(" __TAURI_INTERNALS__" in window)) {
+          if (typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window)) {
             window.open("http://localhost:1420/settings.html", "_blank");
           }
         },
@@ -1282,15 +1284,29 @@ function buildSettings(actions: ViewActions): ViewHost {
     monitorDualView,
   );
 
+  let activeTab: "general" | "appearance" | "system" = "general";
+  const contentArea = h("div", { class: "mini-settings-content" }, generalSection);
+
   function setTab(tab: "general" | "appearance" | "system") {
+    activeTab = tab;
     tabGeneral.classList.toggle("active", tab === "general");
     tabAppearance.classList.toggle("active", tab === "appearance");
     tabSystem.classList.toggle("active", tab === "system");
-    generalSection.style.display = tab === "general" ? "flex" : "none";
-    appearanceSection.style.display = tab === "appearance" ? "flex" : "none";
-    systemSection.style.display = tab === "system" ? "flex" : "none";
-    if (tab === "system") {
+    clear(contentArea);
+    if (tab === "general") {
+      generalSection.style.display = "flex";
+      contentArea.append(generalSection);
+    } else if (tab === "appearance") {
+      appearanceSection.style.display = "flex";
+      contentArea.append(appearanceSection);
+    } else {
+      systemSection.style.display = "flex";
+      contentArea.append(systemSection);
       void refreshMetrics();
+    }
+    if (tab !== "system" && metricsTimer) {
+      window.clearInterval(metricsTimer);
+      metricsTimer = null;
     }
   }
 
@@ -1309,13 +1325,12 @@ function buildSettings(actions: ViewActions): ViewHost {
         networkVal.textContent = `RX: ${m.network_rx_mb} MB | TX: ${m.network_tx_mb} MB`;
         const sys = SystemAccess.realSystemInfo;
         hostVal.textContent = sys?.computer_name
-          ? (sys.battery_level != null ? `${sys.computer_name} (${sys.battery_level}% )` : sys.computer_name)
-          : "Windows 11 Workstation";
+          ? (sys.battery_level != null ? `${sys.computer_name} (${sys.battery_level}%)` : sys.computer_name)
+          : "Workstation";
       }
     } catch { }
   }
 
-  const contentArea = h("div", { class: "mini-settings-content" }, generalSection, appearanceSection, systemSection);
   const container = h("div", { class: "mini-settings-container" }, sidebar, contentArea);
 
   const el = h(
@@ -1350,7 +1365,7 @@ function buildSettings(actions: ViewActions): ViewHost {
       // Real system info text (no green dots!)
       const sys = SystemAccess.realSystemInfo;
       const online = !State.isOffline;
-      const netName = sys?.network_name || (online ? "Connected" : "Disconnected");
+      const netName = sys?.network_name || (online ? t("Connected") : t("Not connected"));
       const netType = sys?.network_type || (online ? "Network" : "Offline");
       networkStatusLabel.textContent = online ? `${netType}: ${netName}` : "Offline Mode";
       networkStatusLabel.style.color = online ? "#ffffff" : "#f59e0b";
@@ -1373,12 +1388,19 @@ function buildSettings(actions: ViewActions): ViewHost {
       const clip = SystemAccess.activeClipboard;
       realClipDetail.textContent = clip?.text ? `"${clip.text.slice(0, 18)}..."` : "Empty";
 
-      if (systemSection.style.display !== "none" && State.systemAccessModules.monitoring) {
+      const settingsVisible = State.mode === "expanded" && State.view === "settings";
+      if (settingsVisible && activeTab === "system" && State.systemAccessModules.monitoring) {
         if (!metricsTimer) {
           void refreshMetrics();
           metricsTimer = window.setInterval(() => void refreshMetrics(), 2500);
         }
       } else if (metricsTimer) {
+        window.clearInterval(metricsTimer);
+        metricsTimer = null;
+      }
+    },
+    dispose() {
+      if (metricsTimer) {
         window.clearInterval(metricsTimer);
         metricsTimer = null;
       }
@@ -1400,6 +1422,9 @@ function buildAudioView(_actions: ViewActions): ViewHost {
     sync() {
       tracker.sync(SystemAccess.audioTrack);
     },
+    dispose() {
+      tracker.dispose?.();
+    },
   };
 }
 
@@ -1417,33 +1442,46 @@ function buildPlaceholder(title: Msg, sub: string): ViewHost {
 
 // ── Registry ──────────────────────────────────────────────────────────────────
 
+/** Lazy builders so the island only constructs and mounts views when opened. */
+export function createViewBuilders(
+  actions: ViewActions,
+  onChatHeightChange: () => void,
+): Partial<Record<IslandViewName, () => ViewHost>> {
+  return {
+    overview: () => buildOverview(actions),
+    empty: () => buildEmpty(actions),
+    approval: () => buildApproval(actions),
+    question: () => buildQuestion(actions),
+    error: () => buildError(actions),
+    finished: () => buildFinished(actions),
+    confused: () => buildConfused(),
+    note: () => buildNote(),
+    settings: () => buildSettings(actions),
+    prompt: () => buildPrompt(onChatHeightChange),
+    upload: () => buildUpload(),
+    uploading: () => buildUploading(),
+    choose: () => buildChoose(actions),
+    recap: () => buildRecap(actions),
+    wardrobe: () => buildWardrobe(actions),
+    update: () => buildUpdate(),
+    whatsNew: () => buildWhatsNew(),
+    launch: () => buildLaunch(actions),
+    audio: () => buildAudioView(actions),
+    // Not in the Windows v1: sending a file by email, window attach + web result.
+    mail: () => buildPlaceholder(tl("Sending by email isn't in this version."), ""),
+    searching: () => buildPlaceholder(tl("Claude is searching…"), ""),
+    result: () => buildPlaceholder(tl("Result"), ""),
+  };
+}
+
 export function buildViews(
   actions: ViewActions,
   onChatHeightChange: () => void,
 ): Map<IslandViewName, ViewHost> {
+  const builders = createViewBuilders(actions, onChatHeightChange);
   const map = new Map<IslandViewName, ViewHost>();
-  map.set("overview", buildOverview(actions));
-  map.set("empty", buildEmpty(actions));
-  map.set("approval", buildApproval(actions));
-  map.set("question", buildQuestion(actions));
-  map.set("error", buildError(actions));
-  map.set("finished", buildFinished(actions));
-  map.set("confused", buildConfused());
-  map.set("note", buildNote());
-  map.set("settings", buildSettings(actions));
-  map.set("prompt", buildPrompt(onChatHeightChange));
-  map.set("upload", buildUpload());
-  map.set("uploading", buildUploading());
-  map.set("choose", buildChoose(actions));
-  map.set("recap", buildRecap(actions));
-  map.set("wardrobe", buildWardrobe(actions));
-  map.set("update", buildUpdate());
-  map.set("whatsNew", buildWhatsNew());
-  map.set("launch", buildLaunch(actions));
-  map.set("audio", buildAudioView(actions));
-  // Not in the Windows v1: sending a file by email, window attach + web result.
-  map.set("mail", buildPlaceholder(tl("Sending by email isn't in this version."), ""));
-  map.set("searching", buildPlaceholder(tl("Claude is searching…"), ""));
-  map.set("result", buildPlaceholder(tl("Result"), ""));
+  for (const [name, build] of Object.entries(builders) as [IslandViewName, () => ViewHost][]) {
+    map.set(name, build());
+  }
   return map;
 }
