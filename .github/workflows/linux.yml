@@ -25,10 +25,9 @@ on:
 permissions:
   contents: read
 
-# On: a linux-v* tag publishes. Run this workflow by hand first and try the
-# Coucou-Linux artifact; set this to 'false' to build tags without publishing.
+# Release publishing is disabled so builds never push to GitHub Releases.
 env:
-  PUBLISH: 'true'
+  PUBLISH: 'false'
 
 jobs:
   build:

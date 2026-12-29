@@ -1146,47 +1146,6 @@ function generalSection(): HTMLElement {
     ...recapRows(),
     ...updateRows(toggle, version),
     languageRow(),
-    localhostRow(),
-  );
-}
-
-function localhostRow(): HTMLElement {
-  const isRunningLocalhost = typeof window !== "undefined" && (window.location?.hostname === "localhost" || window.location?.hostname === "127.0.0.1");
-  const localhostUrl = "http://localhost:1420/settings.html";
-
-  const openBtn = h("button", {
-    class: "primary",
-    text: isRunningLocalhost ? "Refresh Localhost" : "Open in Browser (Localhost)",
-    onclick: () => {
-      if (isRunningLocalhost) {
-        window.location.reload();
-      } else {
-        void Bridge.openUrl(localhostUrl);
-      }
-    },
-  });
-
-  const copyBtn = h("button", {
-    text: "Copy Localhost Link",
-    onclick: async () => {
-      try {
-        await navigator.clipboard.writeText(localhostUrl);
-        copyBtn.textContent = "Copied!";
-        setTimeout(() => { copyBtn.textContent = "Copy Localhost Link"; }, 2000);
-      } catch {}
-    },
-  });
-
-  return h("div", { class: "localhost-card", style: "margin-top:16px;padding:12px 14px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px" },
-    h("div", { style: "display:flex;align-items:center;justify-content:space-between;margin-bottom:8px" },
-      h("div", { style: "display:flex;align-items:center;gap:8px" },
-        h("span", { style: "display:inline-block;width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399" }),
-        h("strong", { text: "Localhost Version (Web Browser)" }),
-      ),
-      h("span", { class: "tag", style: "font-family:monospace;font-size:11px", text: "http://localhost:1420/settings.html" }),
-    ),
-    h("div", { class: "hint", style: "margin-bottom:10px", text: "Access and configure the full Day settings layout directly in any web browser at local port 1420." }),
-    h("div", { style: "display:flex;gap:8px" }, openBtn, copyBtn)
   );
 }
 
@@ -1494,14 +1453,13 @@ async function main() {
     settings = { ...settings, ...boot.settings };
     version = boot.version;
   } else {
-    // Plain browser / localhost mode
     if (typeof localStorage !== "undefined") {
       try {
         const stored = localStorage.getItem("day_settings");
         if (stored) settings = { ...settings, ...JSON.parse(stored) };
       } catch {}
     }
-    version = "0.5.9 (Localhost)";
+    version = "0.5.9";
   }
   setLanguage(resolveLanguage(settings.language, systemLanguages()));
   applyDirection();

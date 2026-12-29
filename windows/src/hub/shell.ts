@@ -202,11 +202,7 @@ export async function startHub(root: HTMLElement, opts: HubOptions) {
   // ── The sidebar ──
   const side = h("nav", { class: "hub-side" });
   const logo = h("canvas", {});
-  const isLocalhost = typeof window !== "undefined" && (window.location?.hostname === "localhost" || window.location?.hostname === "127.0.0.1");
-  const brandSub = isLocalhost
-    ? h("span", { style: "display:inline-block;margin-left:8px;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:600;background:rgba(52,211,153,0.15);color:#34d399;border:1px solid rgba(52,211,153,0.3)", text: "Localhost" })
-    : null;
-  side.append(h("div", { class: "hub-brand" }, h("span", { class: "hub-avatar" }, logo), h("span", { text: "Day" }), ...(brandSub ? [brandSub] : [])));
+  side.append(h("div", { class: "hub-brand" }, h("span", { class: "hub-avatar" }, logo), h("span", { text: "Day" })));
   liveDay(logo as HTMLCanvasElement);
 
   // Settings search field
@@ -319,7 +315,7 @@ export async function startHub(root: HTMLElement, opts: HubOptions) {
     if (searchInput.value.trim()) renderSearchResults();
   });
 
-  side.append(h("div", { class: "spacer" }), statusLine, h("div", { class: "hub-version", text: isLocalhost ? `Day ${opts.version || "0.5.9"} (Localhost:1420)` : `Day ${opts.version}` }));
+  side.append(h("div", { class: "spacer" }), statusLine, h("div", { class: "hub-version", text: `Day ${opts.version}` }));
 
   clear(root);
   root.append(side, h("main", { class: "hub-panel" }, scroll));

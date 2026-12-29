@@ -918,22 +918,6 @@ function buildSettings(actions: ViewActions): ViewHost {
         h("span", { style: "font-weight:500", text: "Additional Settings" }),
         h("span", { style: "font-size:11px;color:#8e8e93", text: "Open Full Settings Window ↗" }),
       ),
-      h("button", {
-        class: "link-btn",
-        style: "display:flex;align-items:center;width:100%;justify-content:space-between;padding:4px 0;font-size:12px;color:#38bdf8",
-        onclick: () => {
-          void Bridge.openUrl("http://localhost:1420/settings.html");
-          if (typeof window !== "undefined" && !("__TAURI_INTERNALS__" in window)) {
-            window.open("http://localhost:1420/settings.html", "_blank");
-          }
-        },
-      },
-        h("span", { style: "font-weight:500;display:flex;align-items:center;gap:6px" },
-          h("span", { style: "display:inline-block;width:6px;height:6px;border-radius:50%;background:#38bdf8;box-shadow:0 0 6px #38bdf8" }),
-          h("span", { text: "Localhost Version" })
-        ),
-        h("span", { style: "font-size:11px;color:#38bdf8", text: "Open http://localhost:1420 ↗" }),
-      ),
     ),
   );
 
