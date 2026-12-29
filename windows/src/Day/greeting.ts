@@ -102,20 +102,20 @@ function greetPose(t: number): Pose {
   const dipY = cy + 0.36 * HB;
   const springY = cy - 0.1 * HB;
   const sinkY = cy + 0.3 * HB;
-  const drift1 = cx - 0.16 * HB;
-  const drift2 = cx - 0.45 * HB;
-  const drift3 = cx - 0.57 * HB;
-  const drift4 = cx - 0.85 * HB;
+  const drift1 = cx - 0.45 * HB;
+  const drift2 = cx - 0.95 * HB;
+  const drift3 = cx - 1.35 * HB;
+  const drift4 = cx - 1.75 * HB;
 
-  // Lateral travel: slides to the side, waves there, comes back.
+  // Lateral travel: slides to the left side to wave beside the "Hi!" intro, then glides back.
   let x: number;
-  if (t < 0.85) x = cx;
-  else if (t < 1.2) x = lerp(cx, drift1, E.inOut(seg(t, 0.85, 1.2)));
-  else if (t < 1.3) x = lerp(drift1, drift2, E.easeIn(seg(t, 1.2, 1.3)));
-  else if (t < 1.45) x = lerp(drift2, drift3, E.inOut(seg(t, 1.3, 1.45)));
-  else if (t < 2.4) x = lerp(drift3, drift4, E.inOut(seg(t, 1.45, 2.4)));
-  else if (t < 2.85) x = drift4;
-  else x = lerp(drift4, cx, E.inOut(seg(t, 2.85, 3.45)));
+  if (t < 0.72) x = cx;
+  else if (t < 1.05) x = lerp(cx, drift1, E.inOut(seg(t, 0.72, 1.05)));
+  else if (t < 1.2) x = lerp(drift1, drift2, E.easeIn(seg(t, 1.05, 1.2)));
+  else if (t < 1.38) x = lerp(drift2, drift3, E.inOut(seg(t, 1.2, 1.38)));
+  else if (t < 1.85) x = lerp(drift3, drift4, E.inOut(seg(t, 1.38, 1.85)));
+  else if (t < 3.65) x = drift4;
+  else x = lerp(drift4, cx, E.inOut(seg(t, 3.65, 4.25)));
 
   // Vertical travel: drop in, bounce, plunge and spring for the wave, sink to tuck.
   let y: number;
@@ -565,6 +565,127 @@ function drawMinis(_x: CanvasRenderingContext2D, _alpha: number) {
   return;
 }
 
+function drawIntroHeader(x: CanvasRenderingContext2D, t: number, p: Pose) {
+  if (p.header <= 0.01) return;
+  const fade = p.header * (1 - seg(t, 4.05, 4.45));
+  if (fade <= 0.01) return;
+
+  x.save();
+  x.globalAlpha = fade;
+
+  // Left: live status dot + app name
+  x.fillStyle = "#34d399";
+  x.beginPath();
+  x.arc(24, 21, 3.2, 0, Math.PI * 2);
+  x.fill();
+
+  x.font = '600 11.5px system-ui, -apple-system, "Segoe UI", sans-serif';
+  x.fillStyle = "rgba(255,255,255,0.82)";
+  x.textBaseline = "middle";
+  x.textAlign = "left";
+  x.fillText("Day", 34, 21);
+
+  // Right: quiet skip cue
+  x.font = '400 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+  x.fillStyle = "rgba(255,255,255,0.42)";
+  x.textAlign = "right";
+  x.fillText("Click to continue →", GREETING_W - 22, 21);
+
+  x.restore();
+}
+
+function drawGreetingText(x: CanvasRenderingContext2D, t: number, p: Pose) {
+  const inK = E.out(seg(t, 0.85, 1.32));
+  const subK = E.out(seg(t, 1.05, 1.52));
+  const outK = seg(t, 3.75, 4.2);
+  const alpha = inK * (1 - outK) * p.card;
+  if (alpha <= 0.01) return;
+
+  const tx = 296;
+  const rise = (1 - inK) * 10 - outK * 6;
+  const subRise = (1 - subK) * 8 - outK * 6;
+
+  x.save();
+  x.textAlign = "left";
+  x.textBaseline = "middle";
+
+  // Subtle greeting accent line on the left of the text block
+  x.globalAlpha = alpha * 0.55;
+  const barGrad = x.createLinearGradient(0, 62, 0, 114);
+  barGrad.addColorStop(0, "rgba(96,165,250,0)");
+  barGrad.addColorStop(0.5, "rgba(96,165,250,0.85)");
+  barGrad.addColorStop(1, "rgba(52,211,153,0.4)");
+  x.fillStyle = barGrad;
+  rr(x, tx - 14, 62 + rise * 0.5, 2, 52, 1);
+  x.fill();
+
+  // Headline: "Hi! I’m Day"
+  x.globalAlpha = alpha;
+  x.font = '700 26px system-ui, -apple-system, "Segoe UI", sans-serif';
+  x.fillStyle = "#ffffff";
+  const headline = "Hi! I’m Day";
+  x.fillText(headline, tx, 77 + rise);
+
+  // Ready pill right next to headline
+  const badgeAlpha = E.out(seg(t, 1.25, 1.6)) * (1 - outK) * p.card;
+  if (badgeAlpha > 0.01) {
+    const hw = x.measureText(headline).width;
+    const px = tx + hw + 12;
+    const py = 66 + rise;
+    x.globalAlpha = badgeAlpha;
+    rr(x, px, py, 60, 21, 10.5);
+    x.fillStyle = "rgba(52,211,153,0.14)";
+    x.fill();
+    x.strokeStyle = "rgba(52,211,153,0.34)";
+    x.lineWidth = 1;
+    x.stroke();
+
+    x.fillStyle = "#34d399";
+    x.beginPath();
+    x.arc(px + 11, py + 10.5, 3, 0, Math.PI * 2);
+    x.fill();
+
+    x.font = '600 10.5px system-ui, -apple-system, "Segoe UI", sans-serif';
+    x.fillStyle = "#6ee7b7";
+    x.fillText("Ready", px + 19, py + 11);
+  }
+
+  // Subtitle
+  x.globalAlpha = subK * (1 - outK) * p.card;
+  x.font = '400 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+  x.fillStyle = "rgba(255,255,255,0.68)";
+  x.fillText("Your Dynamic Island companion is ready", tx, 106 + subRise);
+
+  x.restore();
+}
+
+function drawIntroProgress(x: CanvasRenderingContext2D, t: number, p: Pose) {
+  if (p.card <= 0.01) return;
+  const k = seg(t, 0.35, T.end - 0.15);
+  const fade = p.card * (1 - seg(t, T.end - 0.25, T.end));
+  if (fade <= 0.01) return;
+
+  const x0 = CARD.x + 20;
+  const w = CARD.w - 40;
+  const y = CARD.y + CARD.h - 4;
+
+  x.save();
+  x.globalAlpha = fade;
+  rr(x, x0, y, w, 2, 1);
+  x.fillStyle = "rgba(255,255,255,0.08)";
+  x.fill();
+
+  if (k > 0) {
+    const g = x.createLinearGradient(x0, 0, x0 + w, 0);
+    g.addColorStop(0, "rgba(96,165,250,0.85)");
+    g.addColorStop(1, "rgba(52,211,153,0.9)");
+    rr(x, x0, y, Math.max(2, w * k), 2, 1);
+    x.fillStyle = g;
+    x.fill();
+  }
+  x.restore();
+}
+
 // ── Controller ────────────────────────────────────────────────────────────────
 
 /**
@@ -593,6 +714,11 @@ export class Greeting {
   /** Mouse entered the island during the greeting — hold it open. */
   hover() {
     if (this.tc >= T.autoLeave) this.tc = Number.POSITIVE_INFINITY;
+  }
+
+  /** Skip straight into the opened Island when clicked. */
+  skip() {
+    this.fire();
   }
 
   /** Mouse left — collapse from now. */
@@ -636,18 +762,25 @@ export class Greeting {
     const p = greetingPose(t, this.tc);
     x.clearRect(0, 0, GREETING_W, GREETING_H);
 
+    drawIntroHeader(x, t, p);
+
     if (p.card > 0) {
       x.save();
       x.globalAlpha = p.card;
       rr(x, CARD.x, CARD.y, CARD.w, CARD.h, CARD_R);
       x.fillStyle = "#141518";
       x.fill();
+      x.strokeStyle = "rgba(255,255,255,0.06)";
+      x.lineWidth = 1;
+      x.stroke();
       x.restore();
 
       x.save();
       rr(x, CARD.x, CARD.y, CARD.w, CARD.h, CARD_R);
       x.clip();
       drawParticles(x, t, p);
+      drawGreetingText(x, t, p);
+      drawIntroProgress(x, t, p);
       x.restore();
     } else if (Number.isFinite(this.tc) && t >= this.tc) {
       drawParticles(x, t, p);

@@ -1185,6 +1185,10 @@ export class Island {
         this.fsm.click();
         return;
       }
+      if (State.view === "greeting") {
+        this.greeting.skip();
+        return;
+      }
       if (this.isBotHit(e.clientX, e.clientY)) {
         this.cancelBotHover();
         this.engine.slap();

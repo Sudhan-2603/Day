@@ -64,7 +64,7 @@ export class IslandStateMachine {
   launch() {
     this.cancelTimers();
     this.explicitlyClosed = false;
-    this.transition("home");
+    this.transition("Day");
   }
 
   mouseEntered() {

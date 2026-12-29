@@ -59,7 +59,7 @@ test("he slides to the side to wave, then comes back to the middle", () => {
   assert.ok(atWave.x < 290, `waving at x=${atWave.x}`);
   assert.ok(atWave.handL > 0.9 && atWave.handR > 0.9, "both hands out");
   assert.ok(atWave.wave >= 0, "waving");
-  const back = greetingPose(3.6);
+  const back = greetingPose(4.3);
   assert.equal(back.x, 320);
   assert.equal(back.handL, 0);
 });
