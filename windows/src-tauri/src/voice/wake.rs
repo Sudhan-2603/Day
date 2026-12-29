@@ -35,8 +35,8 @@ fn is_ok(word: &str) -> bool {
 fn is_Day(word: &str) -> bool {
     matches!(
         word,
-        "Day"
-            | "Days"
+        "day"
+            | "days"
             | "cuckoo"
             | "cucu"
             | "kuku"

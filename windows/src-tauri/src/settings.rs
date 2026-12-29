@@ -63,6 +63,7 @@ pub struct Settings {
     /// Day's outfit, picked in the wardrobe: "auto" (dresses for the
     /// season), "none" or an outfit id — the Mac's raw values. The island reads
     /// anything it doesn't know as "auto", so the value is stored as it comes.
+    #[serde(rename = "DayOutfit")]
     pub Day_outfit: String,
     /// A colour of the user's own for a pill's Day, by pill ID ("#RRGGBB"),
     /// picked in Settings → Active pills. Empty means the catalog's colours.

@@ -46,10 +46,10 @@ mod tests {
     #[test]
     fn a_real_full_name_gives_its_first_word() {
         assert_eq!(first_name_from("Théodore Riant").as_deref(), Some("Théodore"));
-        assert_eq!(first_name_from("  Sudhan-2603 Raille ").as_deref(), Some("Sudhan-2603"));
+        assert_eq!(first_name_from("  Sudhan Raille ").as_deref(), Some("Sudhan"));
         assert_eq!(first_name_from("Jean-Luc Picard").as_deref(), Some("Jean-Luc"));
         assert_eq!(first_name_from("O'Brien Miles").as_deref(), Some("O'Brien"));
-        assert_eq!(first_name_from("Sudhan-2603").as_deref(), Some("Sudhan-2603"));
+        assert_eq!(first_name_from("Sudhan").as_deref(), Some("Sudhan"));
         assert_eq!(first_name_from("Zoë").as_deref(), Some("Zoë"));
     }
 
