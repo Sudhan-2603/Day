@@ -1637,18 +1637,20 @@ async function fetchSecretsMap(keys: readonly string[]): Promise<Record<string, 
   return Object.fromEntries(entries);
 }
 
-/** Reads ONLY what the active Notch page needs and draws it. */
-async function render() {
-  const page = notchPage;
+function resetListeners() {
   declaredViews.length = 0;
   localRedraw = null;
   shortcutsListener = null;
   generalSync = null;
+}
 
-  let nodes: HTMLElement[] = [];
+/** Reads ONLY what the active Notch page needs and draws it. */
+async function render() {
+  const page = notchPage;
+  let buildNodes: () => HTMLElement[] = () => [];
 
   if (page === "general") {
-    nodes = [
+    buildNodes = () => [
       generalSection(),
       h("div", {
         class: "hint",
@@ -1656,7 +1658,7 @@ async function render() {
       }),
     ];
   } else if (page === "wardrobe") {
-    nodes = [wardrobeSection()];
+    buildNodes = () => [wardrobeSection()];
   } else if (page === "pills") {
     settings = { ...settings, ...sanitizeDeclared(settings) };
     const keyPills = availablePills().filter((def) => def.connect.kind === "key");
@@ -1670,7 +1672,7 @@ async function render() {
     for (const def of keyPills) {
       if (def.connect.kind === "key") connected[def.id] = keyMap[def.connect.key] ?? false;
     }
-    nodes = [activePillsSection(connected)];
+    buildNodes = () => [activePillsSection(connected)];
   } else if (page === "agents") {
     const [rawStatus, agents] = await Promise.all([
       Bridge.hooksStatus(),
@@ -1679,7 +1681,7 @@ async function render() {
     const status = rawStatus ?? {
       installed: false, planRelayInstalled: false, settingsPath: "", hookPath: "", hookReady: false,
     };
-    nodes = [claudeSection(status), agentsSection(agents), planSection(status)];
+    buildNodes = () => [claudeSection(status), agentsSection(agents), planSection(status)];
   } else if (page === "chat") {
     const cloudKeys = CLOUD.map((def) => providerDef(def.id).key!).filter(Boolean);
     const [hasKey, chatKeys, customKey] = await Promise.all([
@@ -1691,21 +1693,22 @@ async function render() {
     const keyChanged = () => {
       for (const redraw of declaredViews) redraw();
     };
-    nodes = [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)];
+    buildNodes = () => [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)];
   } else if (page === "integrations") {
     const present = await fetchSecretsMap(INTEGRATION_KEYS);
-    nodes = [integrationsSection(present), ...whatsappSections()];
+    buildNodes = () => [integrationsSection(present), ...whatsappSections()];
   } else if (page === "phone") {
-    nodes = [phoneSection(settings.phoneLink ?? false, toggle, settings)];
+    buildNodes = () => [phoneSection(settings.phoneLink ?? false, toggle, settings)];
   } else if (page === "shortcuts") {
     const shortcutReport = await Bridge.shortcutsStatus();
-    nodes = [shortcutsSection(shortcutReport)];
+    buildNodes = () => [shortcutsSection(shortcutReport)];
   }
 
-  // Avoid overwriting if the user switched tabs while async IPC was in flight.
+  // Avoid overwriting or clearing listeners if the user switched tabs while async IPC was in flight.
   if (notchPage !== page) return;
+  resetListeners();
   clear(root);
-  root.append(...nodes);
+  root.append(...buildNodes());
 }
 
 void main();

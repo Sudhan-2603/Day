@@ -12,13 +12,9 @@ on:
 permissions:
   contents: write
 
-# Publishing is on: Microsoft reviewed the Defender false positive
-# (Trojan:Win32/Wacatac.H!ml) and removed the detection. Before pushing a
-# windows-v* tag, run this workflow by hand and scan the artifacts with Defender:
-# a new unsigned build can still trip its machine-learning model. Set this to
-# 'false' to build tags without publishing.
+# Release publishing is disabled so builds never push to GitHub Releases.
 env:
-  PUBLISH: 'true'
+  PUBLISH: 'false'
 
 jobs:
   build:
@@ -76,41 +72,16 @@ jobs:
         run: |
           npm run pack
           $version = (Get-Content src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          Copy-Item "release/Coucou-Windows-$version-setup.exe" "release/Day-Windows-$version-setup.exe" -Force
           "version=$version" >> $env:GITHUB_OUTPUT
           Get-ChildItem release | Format-Table Name, Length
 
-      # Upload only on a manual run or when publishing a release.
-      # The repo is public, so artifacts are downloadable by any signed-in GitHub
-      # user; the condition keeps them off automatic tag builds while downloads
-      # are paused. retention-days: 3 limits exposure.
+      # Upload one single Windows installer artifact (not published to Releases).
       - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch' || env.PUBLISH == 'true'
         with:
-          name: Coucou-Windows-setup
-          path: windows/release/Coucou-Windows-${{ steps.pack.outputs.version }}-setup.exe
-          retention-days: 3
-
-      # MSI installer generated via WiX toolset. Bypasses NSIS extractor false-positives
-      # and provides clean native Windows Installer deployment.
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch' || env.PUBLISH == 'true'
-        with:
-          name: Coucou-Windows-msi
-          path: windows/release/Coucou-Windows-${{ steps.pack.outputs.version }}.msi
-          retention-days: 3
-
-      # The unsigned NSIS installer is what Defender false-positives on, so the
-      # bare binaries go up as well. hooks.rs already falls back to looking for
-      # coucou-hook.exe next to coucou.exe, which is exactly this layout, so the
-      # portable pair runs with working Claude Code hooks and no installer.
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'workflow_dispatch' || env.PUBLISH == 'true'
-        with:
-          name: Coucou-Windows-portable
-          path: |
-            windows/target/release/coucou.exe
-            windows/target/release/coucou-hook.exe
-          retention-days: 3
+          name: Day-Windows-setup
+          path: windows/release/Day-Windows-${{ steps.pack.outputs.version }}-setup.exe
+          retention-days: 7
 
       - name: Publish the release
         if: env.PUBLISH == 'true' && startsWith(github.ref, 'refs/tags/windows-v')
