@@ -28,6 +28,8 @@ import { WHATSAPP_ID } from "../core/whatsapp";
 import { updateRows, updatesListener } from "./updates";
 import { colorDot } from "./colors";
 import { renderDiff, statusDot } from "./parts";
+import { sanitizeCustomPills } from "../core/custom-pills";
+import { customPillsSection, multiPillSection } from "./custom-pills";
 import {
   LANGUAGES, N_, isRtl, onLanguageChange, resolveLanguage, setLanguage, systemLanguages, t, tn,
 } from "../i18n/i18n";
@@ -1525,7 +1527,13 @@ async function render() {
       }),
     ];
   } else if (page === "pills") {
-    settings = { ...settings, ...sanitizeDeclared(settings) };
+    settings = {
+      ...settings,
+      ...sanitizeDeclared(settings),
+      customPills: sanitizeCustomPills(settings.customPills),
+      multiPillEnabled: settings.multiPillEnabled ?? true,
+      multiPillLayout: settings.multiPillLayout === "strip" ? "strip" : "grid",
+    };
     const keyPills = availablePills().filter((def) => def.connect.kind === "key");
     const uniqueKeys = [...new Set(keyPills.map((d) => (d.connect as { kind: "key"; key: string }).key))];
     const [agentStatuses, keyMap] = await Promise.all([
@@ -1537,7 +1545,16 @@ async function render() {
     for (const def of keyPills) {
       if (def.connect.kind === "key") connected[def.id] = keyMap[def.connect.key] ?? false;
     }
-    nodes = [activePillsSection(connected)];
+    const deps = {
+      getSettings: () => settings,
+      getConnected: () => connected,
+      onSave: () => void save(),
+      onRedrawMulti: () => multi.redraw(),
+      toggle,
+    };
+    const multi = multiPillSection(deps);
+    declaredViews.push(() => multi.redraw());
+    nodes = [activePillsSection(connected), multi.element, customPillsSection(deps)];
   } else if (page === "agents") {
     const status = (await Bridge.hooksStatus()) ?? {
       installed: false, planRelayInstalled: false, settingsPath: "", hookPath: "", hookReady: false,

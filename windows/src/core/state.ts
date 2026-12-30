@@ -13,6 +13,7 @@ import type { Bindings } from "./shortcuts";
 import { DEFAULT_OUTFIT, type Outfit } from "../Day/wardrobe";
 import { pillColor } from "./pill-colors";
 import { Spotify, musicPlaying } from "./spotify";
+import { DEFAULT_CUSTOM_PILLS, type CustomPill, type MultiPillLayout } from "./custom-pills";
 
 export type AgentSource = "claudeCode" | "n8n" | "agent";
 export type PillBadge = "approval" | "finished" | "error";
@@ -151,6 +152,12 @@ export interface Settings {
    * Same key and values as the Mac's "pillColors".
    */
   pillColors: Record<string, string>;
+  /** User-defined extra Dynamic Island pills shown in Active pills & Multi-pill Island. */
+  customPills: CustomPill[];
+  /** Display all active built-in & custom pills inside one unified Multi-pill Island. */
+  multiPillEnabled: boolean;
+  /** Layout for the unified Multi-pill Island ("strip" or "grid"). */
+  multiPillLayout: MultiPillLayout;
   /**
    * Interface language: "" follows the system (when Day has its language,
    * else English), or one of src/i18n's ten codes ("fr", "pt-BR", "zh-Hans"…).
@@ -204,6 +211,9 @@ export const DEFAULT_SETTINGS: Settings = {
   shortcuts: {},
   DayOutfit: DEFAULT_OUTFIT,
   pillColors: {},
+  customPills: DEFAULT_CUSTOM_PILLS.map((p) => ({ ...p })),
+  multiPillEnabled: true,
+  multiPillLayout: "grid",
   language: "",
 };
 
