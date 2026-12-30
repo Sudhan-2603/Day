@@ -30,6 +30,7 @@ import { colorDot } from "./colors";
 import { renderDiff, statusDot } from "./parts";
 import { sanitizeCustomPills } from "../core/custom-pills";
 import { customPillsSection, multiPillSection } from "./custom-pills";
+import { qrConnectSection } from "./qr-connect";
 import {
   LANGUAGES, N_, isRtl, onLanguageChange, resolveLanguage, setLanguage, systemLanguages, t, tn,
 } from "../i18n/i18n";
@@ -1461,7 +1462,7 @@ async function main() {
         if (stored) settings = { ...settings, ...JSON.parse(stored) };
       } catch {}
     }
-    version = "0.5.9";
+    version = "0.6.0";
   }
   setLanguage(resolveLanguage(settings.language, systemLanguages()));
   applyDirection();
@@ -1571,7 +1572,7 @@ async function render() {
     const keyChanged = () => {
       for (const redraw of declaredViews) redraw();
     };
-    nodes = [subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)];
+    nodes = [qrConnectSection(), subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)];
   } else if (page === "integrations") {
     const present = await fetchSecretsMap(INTEGRATION_KEYS);
     nodes = [integrationsSection(present), ...whatsappSections()];

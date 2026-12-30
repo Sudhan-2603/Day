@@ -55,6 +55,7 @@ import com.Day.android.Day.DayView
 fun PairingScreen(model: AppModel, onScan: () -> Unit, onAbout: () -> Unit) {
     val t = tokens()
     var pasteOpen by remember { mutableStateOf(false) }
+    var apiConnectOpen by remember { mutableStateOf(false) }
     val engine = remember { DayEngine({ SystemClock.elapsedRealtimeNanos() / 1e6 }).apply { setState(BotState.SLEEPING, force = true) } }
     Column(
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())
@@ -75,6 +76,10 @@ fun PairingScreen(model: AppModel, onScan: () -> Unit, onAbout: () -> Unit) {
             icon = { DayIcon(IconKind.SCAN, tint = t.onPrimaryButton.c(), size = 20.dp) },
         )
         Spacer(Modifier.size(Gap))
+        PillButton(
+            "AI API QR Connect · Pair code", { apiConnectOpen = true }, Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.size(Gap))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
             PillButton(stringResource(R.string.pair_paste_short), { pasteOpen = true }, Modifier.weight(1f))
             PillButton(stringResource(R.string.demo_try), { model.startDemo() }, Modifier.weight(1f))
@@ -88,6 +93,7 @@ fun PairingScreen(model: AppModel, onScan: () -> Unit, onAbout: () -> Unit) {
         )
     }
     if (pasteOpen) PasteSheet(model, onDismiss = { pasteOpen = false })
+    if (apiConnectOpen) ApiConnectSheet(model, onScanQr = onScan, onDismiss = { apiConnectOpen = false })
 }
 
 /** The pairing link as text, for people who cannot scan. A link that is not a Day one is refused here, with the same words as everywhere. */
