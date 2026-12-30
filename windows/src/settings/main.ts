@@ -1462,7 +1462,7 @@ async function main() {
         if (stored) settings = { ...settings, ...JSON.parse(stored) };
       } catch {}
     }
-    version = "0.5.9";
+    version = "0.6.0";
   }
   setLanguage(resolveLanguage(settings.language, systemLanguages()));
   applyDirection();
