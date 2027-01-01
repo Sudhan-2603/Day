@@ -12,9 +12,9 @@ on:
 permissions:
   contents: write
 
-# Release publishing is disabled so builds never push to GitHub Releases.
+# Publish tagged builds to GitHub Releases.
 env:
-  PUBLISH: 'false'
+  PUBLISH: 'true'
 
 jobs:
   build:

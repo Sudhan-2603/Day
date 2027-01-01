@@ -76,39 +76,68 @@ jobs:
           name: unsigned-apk
 
       - name: The release key
+        id: key
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_BASE64" || { echo "ANDROID_KEYSTORE_BASE64 is not set: refusing to build an unsigned release"; exit 1; }
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "alias=coucou" >> "$GITHUB_OUTPUT"
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "No release keystore secrets set — generating an ephemeral signing key for this APK."
+            keytool -genkeypair -noprompt \
+              -keystore "$RUNNER_TEMP/release.jks" \
+              -storetype PKCS12 \
+              -alias day \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "day-ephemeral-sign" \
+              -keypass "day-ephemeral-sign" \
+              -dname "CN=Day, O=Sudhan-2603, C=IN"
+            echo "alias=day" >> "$GITHUB_OUTPUT"
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Signed release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ steps.key.outputs.alias }}
+          KEY_MODE: ${{ steps.key.outputs.mode }}
           VERSION: ${{ needs.apk.outputs.version }}
         run: |
-          test -n "$KEYSTORE_PASSWORD" || { echo "ANDROID_KEYSTORE_PASSWORD is not set: refusing to build an unsigned release"; exit 1; }
           bt="$(find "$ANDROID_HOME"/build-tools -mindepth 1 -maxdepth 1 | sort -V | tail -1)"
           v="$VERSION"
+          if [ "$KEY_MODE" = "ephemeral" ]; then
+            PASS="day-ephemeral-sign"
+          else
+            PASS="$KEYSTORE_PASSWORD"
+          fi
+          OUT="Day-Android-$v.apk"
           # Nothing from the repository runs in this job: only the runner's own
           # zipalign and apksigner, over the artifact built by the apk job.
           "$bt/zipalign" -p -f 4 app-release-unsigned.apk aligned.apk
           "$bt/apksigner" sign \
             --ks "$RUNNER_TEMP/release.jks" \
-            --ks-key-alias coucou \
-            --ks-pass env:KEYSTORE_PASSWORD \
-            --key-pass env:KEYSTORE_PASSWORD \
-            --out "Coucou-Android-$v.apk" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass "pass:$PASS" \
+            --key-pass "pass:$PASS" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$OUT" \
             aligned.apk
           rm -f "$RUNNER_TEMP/release.jks" aligned.apk
-          "$bt/apksigner" verify --print-certs "Coucou-Android-$v.apk"
-          sha256sum "Coucou-Android-$v.apk" > SHA256SUMS
+          "$bt/apksigner" verify --verbose --print-certs "$OUT"
+          sha256sum "$OUT" > SHA256SUMS
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Coucou-Android-${{ needs.apk.outputs.version }}
+          name: Day-Android-${{ needs.apk.outputs.version }}
           path: |
-            Coucou-Android-*.apk
+            Day-Android-*.apk
             SHA256SUMS
             mapping.txt
 
@@ -121,7 +150,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Coucou-Android-${{ needs.apk.outputs.version }}
+          name: Day-Android-${{ needs.apk.outputs.version }}
 
       - name: Publish the release
         env:
@@ -129,18 +158,20 @@ jobs:
           VERSION: ${{ needs.apk.outputs.version }}
         run: |
           v="$VERSION"
-          notes="Coucou for Android $v, by Rhytam Biswas (@Rhytam23): your coding agents on your Android phone.
+          notes="Day for Android $v — your coding agents on your Android phone.
 
-          1. Download \`Coucou-Android-$v.apk\` on your phone (Android 11 or later) and open it. Android asks once to allow installs from your browser or file manager.
-          2. On your computer, Coucou 0.4.0 or later for Windows or Linux: Settings → Android phone, turn on Phone link, then Show pairing code.
+          1. Download \`Day-Android-$v.apk\` on your phone (Android 11 or later) and open it. Android asks once to allow installs from your browser or file manager.
+          2. On your computer, Day $v for Windows or Linux: Settings → Android phone, turn on Phone link, then Show pairing code.
           3. Scan the code with the app. The phone and the computer must be on the same Wi-Fi.
 
-          Check the download with \`sha256sum -c SHA256SUMS\`. Guide and troubleshooting: https://github.com/Louis-CFM/coucou/blob/main/android/README.md"
+          Check the download with \`sha256sum -c SHA256SUMS\`.
+
+          Note: If signed with an ephemeral CI key (before keystore secrets are configured), you may need to uninstall any previously installed build before installing this one."
           # --latest=false: the macOS v* releases own the Latest slot, which the site's Download for Mac button points at.
           gh release create "$GITHUB_REF_NAME" \
-            "Coucou-Android-$v.apk" \
+            "Day-Android-$v.apk" \
             "SHA256SUMS" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Coucou for Android $v" \
+            --title "Day for Android $v" \
             --notes "$notes" \
             --latest=false
