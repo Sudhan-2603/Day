@@ -196,6 +196,7 @@ class MainActivity : ComponentActivity() {
                                 onSession = { detailPill = it; screen = Screen.SESSION },
                                 onScan = { screen = Screen.SCAN }, onReview = { closedApproval = null }, onQuestion = { questionPill = it },
                                 onHistory = { screen = Screen.HISTORY }, onDiagnostics = { screen = Screen.DIAGNOSTICS },
+                                onSettings = { screen = Screen.SETTINGS },
                             )
                         }
                         }
@@ -327,6 +328,7 @@ class MainActivity : ComponentActivity() {
 private fun Home(
     model: AppModel, onApprove: (ApprovalRequest) -> Unit, onOverlay: (Boolean) -> Unit, onSession: (String) -> Unit,
     onScan: () -> Unit, onHistory: () -> Unit, onReview: () -> Unit, onQuestion: (String) -> Unit, onDiagnostics: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val engines = remember { HashMap<String, DayEngine>() }
     val miniEngines = remember { HashMap<String, DayEngine>() }
@@ -335,6 +337,7 @@ private fun Home(
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     var addressOpen by rememberSaveable { mutableStateOf(false) }
+    var miniSettingsOpen by rememberSaveable { mutableStateOf(false) }
 
     // Allow tapped on a notification before the link was back: open the prompt once the request is here.
     LaunchedEffect(model.approvals, model.wantAllow) {
@@ -376,6 +379,7 @@ private fun Home(
                 onDetails = if (focus != null && HomePanel.hasDetails(focus)) ({ onSession(focus.pillId) }) else null,
                 onQuestion = if (focus != null && focus.state == BotState.QUESTION) ({ onQuestion(focus.pillId) }) else null,
                 canAnswer = focus != null && model.questionFor(focus.pillId) != null,
+                onMiniSettings = { miniSettingsOpen = !miniSettingsOpen },
                 onLink = {
                     when (pair) {
                         HomePanel.Link.PAIR -> onScan() // not reachable on Home (no computer shows the pairing screen), harmless
@@ -384,6 +388,21 @@ private fun Home(
                     }
                 },
             )
+        }
+        if (miniSettingsOpen) {
+            item {
+                Box(Modifier.padding(horizontal = Gutter)) {
+                    MiniSettingsCard(
+                        model = model,
+                        onOverlay = onOverlay,
+                        onOpenFullSettings = {
+                            miniSettingsOpen = false
+                            onSettings()
+                        },
+                        onClose = { miniSettingsOpen = false },
+                    )
+                }
+            }
         }
         // The link had worked and ended: what happened and how long ago, instead of a silent state. And, only if it would help, the battery setting.
         if (model.mode == Mode.PAIRED && model.linkState != LinkState.CONNECTED) {

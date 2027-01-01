@@ -83,6 +83,8 @@ fun HeroCard(
     onQuestion: (() -> Unit)? = null,
     /** The phone can answer this question here (the `answers` capability): the button says so. */
     canAnswer: Boolean = false,
+    /** Opens or closes the inline Mini Settings card under the hero. */
+    onMiniSettings: (() -> Unit)? = null,
 ) {
     val state = focus?.state ?: BotState.SLEEPING
     val wash = DayConst.STATES[state]?.color?.let(::rgbColor)
@@ -97,7 +99,21 @@ fun HeroCard(
                 StateDot(linkDot)
                 Spacer(Modifier.width(8.dp))
                 Text(linkText, Modifier.weight(1f), style = TypeScale.LABEL.style(dim), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (running > 0) Text(stringResource(R.string.home_running, running), style = TypeScale.LABEL.style(dim), maxLines = 1)
+                if (running > 0) {
+                    Text(stringResource(R.string.home_running, running), style = TypeScale.LABEL.style(dim), maxLines = 1)
+                    if (onMiniSettings != null) Spacer(Modifier.width(8.dp))
+                }
+                if (onMiniSettings != null) {
+                    DayIcon(
+                        IconKind.SLIDERS,
+                        tint = white,
+                        size = 20.dp,
+                        modifier = Modifier
+                            .clickable(role = Role.Button, onClick = onMiniSettings)
+                            .semantics { contentDescription = "Mini Settings" }
+                            .padding(6.dp),
+                    )
+                }
             }
             if (focus == null) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
