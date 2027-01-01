@@ -89,6 +89,7 @@ import com.Day.android.Day.BotEmote
 import com.Day.android.Day.BotState
 import com.Day.android.Day.DayEngine
 import com.Day.android.Day.DayView
+import com.Day.android.ui.MiniSettingsCard
 import com.Day.android.ui.Panel
 import com.Day.android.ui.c
 import com.Day.android.ui.style
