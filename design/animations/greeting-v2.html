@@ -50,7 +50,7 @@ const SMALL={w:NOTCH.w+104,h:32};         // « petit » : notch + les deux orei
 const CARD={x:10,y:36,w:620,h:104,r:20};
 const C0={x:320,y:90};                    // centre du Day pendant le Day
 const HB=58;                              // hauteur du corps du Day pendant le Day
-const ASPECT=1.34;                        // largeur / hauteur du Day de Sudhan-2603
+const ASPECT=1;                           // 1:1 ratio so the Day bot is a circle
 const EAR={x:27,y:16,hb:17};              // Day dans l'oreille gauche du petit
 const MINI=['#E86A6A','#3E86E0','#EFAE5A','#8C73F2'];
 const T={grow:.45, squint0:.60, squint1:.82, dip0:1.25, dip1:1.40, pop0:1.36, pop1:1.52, waveEnd:2.45, content0:2.45, content1:2.58,
@@ -124,7 +124,7 @@ function pose(t,tc){
 /* ====================== DESSIN ====================== */
 const cv=document.getElementById('c'), X=cv.getContext('2d'), K=cv.width/W;
 function rr(a,b,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));X.beginPath();X.moveTo(a+r,b);X.arcTo(a+w,b,a+w,b+h,r);X.arcTo(a+w,b+h,a,b+h,r);X.arcTo(a,b+h,a,b,r);X.arcTo(a,b,a+w,b,r);X.closePath()}
-function DayPath(hw,hh){ const n=3.2, p=new Path2D(); for(let i=0;i<=96;i++){ const a=i/96*Math.PI*2, ca=Math.cos(a), sa=Math.sin(a); const px=hw*Math.sign(ca)*Math.pow(Math.abs(ca),2/n), py=hh*Math.sign(sa)*Math.pow(Math.abs(sa),2/n); i?p.lineTo(px,py):p.moveTo(px,py) } p.closePath(); return p }
+function DayPath(hw,hh){ const p=new Path2D(); const r=Math.min(hw,hh); p.arc(0,0,r,0,Math.PI*2); p.closePath(); return p }
 const WHITE0='#FBFBFC', WHITE1='#E7E9EC';
 function whiteFill(x0,y0,x1,y1){ const g=X.createLinearGradient(x0,y0,x1,y1); g.addColorStop(0,WHITE0); g.addColorStop(1,WHITE1); return g }
 function drawHandL(p,hw,hh){ // main gauche : petite boule Ø 0,30 × hauteur du corps
