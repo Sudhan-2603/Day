@@ -12,8 +12,9 @@ data class Palette(
 ) {
     companion object {
         val DARK = Palette(
-            background = 0xFF0E0F12, card = 0xFF16171B, line = 0xFF26282E,
-            text = 0xFFF3F4F6, textDim = 0xFFA1A6B0, accent = 0xFF8AB4FF, onAccent = 0xFF0E0F12, error = 0xFFFF8A80,
+            // Day 2 / Design system (Figma 8:3278)
+            background = 0xFF000000, card = 0xFF171719, line = 0xFF36363B,
+            text = 0xFFF7F7F8, textDim = 0xFFB9B9C1, accent = 0xFFFF994E, onAccent = 0xFF09090A, error = 0xFFFF9BA1,
         )
 
         /** The light set: the same roles on a pale page. */

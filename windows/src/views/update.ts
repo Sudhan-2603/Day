@@ -22,7 +22,7 @@ export function buildUpdate(): ViewHost {
   const row = h("div", { class: "actions" });
   const stack = h("div", { class: "stack" }, title, line, bar, row);
   stack.style.padding = "4px 16px 4px 116px";
-  const card = h("div", { class: "card wash" }, stack);
+  const card = h("div", { class: "card wash update-card" }, stack);
   card.style.setProperty("--wash", washRGBA("green"));
   const el = h("div", { class: "view" }, card);
 

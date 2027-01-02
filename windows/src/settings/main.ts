@@ -4,6 +4,7 @@
 // island's settings are drawn here, one Notch page at a time.
 
 import "./settings.css";
+import "../hub/hub2.css";
 import { Bridge, onEvent, type HookPreview, type HookStatus, type ShortcutsReport, type SubscriptionStatus } from "../core/bridge";
 import { CUSTOM_SERVER_KEY, providerDef, urlExposure } from "../core/providers";
 import {
@@ -23,13 +24,15 @@ import { startHub, type PageId } from "../hub/shell";
 import { FLOW_PAGE_RENDERERS } from "../hub/pages";
 import { claudeModelControl } from "./claude-models";
 import { phoneSection } from "./phone";
+import { daybitSection } from "./daybit";
+import { actionsSection, customShortcutsSection, systemMonitorSettingsSection } from "./actions-and-shortcuts";
 import { whatsappSection } from "./whatsapp";
 import { WHATSAPP_ID } from "../core/whatsapp";
 import { updateRows, updatesListener } from "./updates";
 import { colorDot } from "./colors";
 import { renderDiff, statusDot } from "./parts";
 import { sanitizeCustomPills } from "../core/custom-pills";
-import { customPillsSection, multiPillSection } from "./custom-pills";
+import { customPillsSection } from "./custom-pills";
 import { qrConnectSection } from "./qr-connect";
 import {
   LANGUAGES, N_, isRtl, onLanguageChange, resolveLanguage, setLanguage, systemLanguages, t, tn,
@@ -1522,6 +1525,7 @@ async function render() {
   if (page === "general") {
     nodes = [
       generalSection(),
+      systemMonitorSettingsSection(),
       h("div", {
         class: "hint",
         text: t("No telemetry. Network requests only go to the services you configure yourself."),
@@ -1550,12 +1554,10 @@ async function render() {
       getSettings: () => settings,
       getConnected: () => connected,
       onSave: () => void save(),
-      onRedrawMulti: () => multi.redraw(),
+      onRedrawMulti: () => {},
       toggle,
     };
-    const multi = multiPillSection(deps);
-    declaredViews.push(() => multi.redraw());
-    nodes = [activePillsSection(connected), multi.element, customPillsSection(deps)];
+    nodes = [activePillsSection(connected), actionsSection(), customPillsSection(deps)];
   } else if (page === "agents") {
     const status = (await Bridge.hooksStatus()) ?? {
       installed: false, planRelayInstalled: false, settingsPath: "", hookPath: "", hookReady: false,
@@ -1575,12 +1577,12 @@ async function render() {
     nodes = [qrConnectSection(), subscriptionsSection(), apiSection(hasKey, claudeRelay), chatProvidersSection(chatKeys, keyChanged), localSection(customKey)];
   } else if (page === "integrations") {
     const present = await fetchSecretsMap(INTEGRATION_KEYS);
-    nodes = [integrationsSection(present), ...whatsappSections()];
+    nodes = [integrationsSection(present), daybitSection(), ...whatsappSections()];
   } else if (page === "phone") {
     nodes = [phoneSection(settings.phoneLink ?? false, toggle, settings)];
   } else if (page === "shortcuts") {
     const shortcutReport = await Bridge.shortcutsStatus();
-    nodes = [shortcutsSection(shortcutReport)];
+    nodes = [shortcutsSection(shortcutReport), customShortcutsSection()];
   }
 
   // Avoid overwriting if the user switched tabs while async IPC was in flight.

@@ -133,14 +133,34 @@ function idleCard(task: AgentTask, openSettings: () => void): HTMLElement {
     );
   }
 
+  if (task.id === "integration_claude") {
+    const hasLocal = Boolean(
+      State.settings.ollamaUrl || State.settings.lmstudioUrl || State.settings.customUrl,
+    );
+    const offlineLine = State.isOffline
+      ? h(
+          "div",
+          { class: "int-status" },
+          dot(hasLocal ? "#22C55E" : "#8E939C", 5),
+          h("span", { text: hasLocal ? "Connected with local model" : "Offline" }),
+        )
+      : null;
+    return h(
+      "div",
+      { class: "int-card" },
+      header(
+        task.color,
+        def?.name ?? "Day - Personal Intelligence",
+        t(def?.subtitle ?? N_("Integration")),
+      ),
+      offlineLine,
+    );
+  }
+
   return h(
     "div",
     { class: "int-card" },
-    header(
-      task.color,
-      task.id === "integration_claude" ? (def?.name ?? "Day - Personal Intelligence") : task.name,
-      t(def?.subtitle ?? N_("Integration")),
-    ),
+    header(task.color, task.name, t(def?.subtitle ?? N_("Integration"))),
     h("div", { class: "int-status" }, dot(status.color, 5), h("span", { text: status.label })),
     actions,
   );

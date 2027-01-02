@@ -6,11 +6,13 @@
 import "./hub.css";
 import { h, clear } from "../views/dom";
 import { t, onLanguageChange } from "../i18n/i18n";
-import { onEvent } from "../core/bridge";
+import { Bridge, onEvent } from "../core/bridge";
+import type { UpdateStatus } from "../core/update";
 import { FlowBridge, type FlowPrefs, type FlowStatus, type ModelsStatus, flowKeyId } from "../core/flow";
 import { hero, liveDay, setVoiceLevel, setWindowShown } from "./hero";
 import { icon, keyLabel } from "./ui";
 import { searchSettings, type SettingsSearchHit } from "./search";
+import { buildWelcomeScreen, needsWelcome } from "./welcome";
 
 export type PageId =
   | "dictation" | "notes" | "insights" | "dictionary" | "snippets" | "styles" | "flowsettings"
@@ -162,12 +164,57 @@ export async function startHub(root: HTMLElement, opts: HubOptions) {
     }
   }
 
+  const crumbGroup = h("span", { class: "hub-crumb-group", text: "Flow" });
+  const crumbPage = h("span", { class: "hub-crumb-page", text: "" });
+  const coffeeBtn = h(
+    "button",
+    {
+      class: "hub-coffee-btn",
+      type: "button",
+      title: "Buy me a Coffee (Razorpay)",
+      onclick: () => {
+        const url = "https://pages.razorpay.com/pl_UJO88OxGlin7tV/view";
+        void import("../core/bridge").then(({ Bridge }) => Bridge.openUrl(url));
+      },
+    },
+    icon("star"),
+    h("span", { text: "Buy me a Coffee" }),
+  );
+  const kbdHint = h("button", {
+    class: "hub-toolbar-search",
+    type: "button",
+    onclick: () => searchInput.focus(),
+  }, icon("search"), h("span", { text: t("Search settings") }), h("span", { class: "hub-kbd", text: "Ctrl + K" }));
+  const toolbarRight = h("div", { class: "hub-toolbar-right" }, coffeeBtn, kbdHint);
+  const toolbar = h(
+    "header",
+    { class: "hub-toolbar" },
+    h("div", { class: "hub-crumb" }, crumbGroup, h("span", { class: "hub-crumb-sep", text: "›" }), crumbPage),
+    toolbarRight,
+  );
+
+  function pageGroupLabel(id: PageId): string {
+    if (FLOW_PAGES.some((p) => p.id === id)) return "Flow";
+    if (MAIL_PAGES.some((p) => p.id === id)) return "Mail";
+    return t("Island");
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      searchInput.focus();
+      searchInput.select();
+    }
+  });
+
   async function show(page: PageId, targetAnchor?: string) {
     const def = ALL.find((p) => p.id === page) ?? FLOW_PAGES[0];
     ctx.onLeave?.();
     ctx.onLeave = undefined;
     current = def.id;
     activeAnchor = targetAnchor ?? null;
+    crumbGroup.textContent = pageGroupLabel(def.id);
+    crumbPage.textContent = def.title();
     for (const [id, el] of items) el.classList.toggle("on", id === current);
     updateSearchRowHighlights();
     const token = ++rendering;
@@ -317,10 +364,66 @@ export async function startHub(root: HTMLElement, opts: HubOptions) {
 
   side.append(h("div", { class: "spacer" }), statusLine, h("div", { class: "hub-version", text: `Day ${opts.version}` }));
 
+  const updateBannerTitle = h("div", { class: "hub-update-title", text: "" });
+  const updateBannerSub = h("div", { class: "hub-update-sub", text: "" });
+  const updateBannerBtn = h("button", {
+    class: "hub-update-btn",
+    type: "button",
+    text: t("Update now"),
+    onclick: () => {
+      if (lastUpdate?.canInstall) void Bridge.updateInstall();
+      else void Bridge.updateOpenPage();
+    },
+  });
+  const updateBanner = h(
+    "div",
+    { class: "hub-update-banner", style: "display:none" },
+    h("div", { class: "hub-update-copy" }, updateBannerTitle, updateBannerSub),
+    updateBannerBtn,
+  );
+  let lastUpdate: UpdateStatus | null = null;
+  function renderUpdateBanner(s: UpdateStatus | null) {
+    lastUpdate = s;
+    const r = s?.latest;
+    if (!s || !r) {
+      updateBanner.style.display = "none";
+      return;
+    }
+    updateBanner.style.display = "";
+    updateBannerTitle.textContent = t("Day {version} is available", { version: r.version });
+    if (s.phase.kind === "downloading") {
+      updateBannerSub.textContent = t("Downloading… {percent}%", { percent: Math.round(s.phase.fraction * 100) });
+      updateBannerBtn.disabled = true;
+    } else if (s.phase.kind === "installing") {
+      updateBannerSub.textContent = t("Installing… Day closes and comes back by itself.");
+      updateBannerBtn.disabled = true;
+    } else {
+      updateBannerSub.textContent = r.headline || t("Review changes before installing.");
+      updateBannerBtn.disabled = false;
+      updateBannerBtn.textContent = s.canInstall ? t("Update now") : t("Get update");
+    }
+  }
+
   clear(root);
-  root.append(side, h("main", { class: "hub-panel" }, scroll));
+  root.append(side, h("main", { class: "hub-panel" }, toolbar, updateBanner, scroll));
   drawStatus();
   await show(current);
+  void Bridge.updateStatus().then((s) => renderUpdateBanner(s));
+  void onEvent<UpdateStatus>("update-status", (s) => renderUpdateBanner(s));
+
+  if (needsWelcome() && !urlParams?.get("page")) {
+    const welcome = buildWelcomeScreen({
+      onOpenWorkspace: () => {
+        welcome.remove();
+        void show("general");
+      },
+      onConnectPhone: () => {
+        welcome.remove();
+        void show("phone");
+      },
+    });
+    root.append(welcome);
+  }
 
   void onEvent<string>("hub-page", (page) => {
     const id = (page === "settings" ? "flowsettings" : page) as PageId;

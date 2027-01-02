@@ -7,6 +7,7 @@ import { FlowBridge, type FlowStats, type Totals } from "../../core/flow";
 import type { HubContext } from "../shell";
 import { emptyState } from "../hero";
 import { number, segmented, shortCount } from "../ui";
+import { buildSystemStatsPanel } from "./system-stats";
 
 type Period = "week" | "month" | "all";
 
@@ -73,6 +74,7 @@ export async function insightsPage(page: HTMLElement, ctx: HubContext) {
       }
     }
     body.append(h("div", { class: "hub-chart-row" }, chart, appsCard));
+    body.append(buildSystemStatsPanel());
     body.append(h("div", { class: "hub-note", text: t("Counted on this computer, never sent anywhere.") }));
   }
   draw();

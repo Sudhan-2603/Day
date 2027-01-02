@@ -215,7 +215,7 @@ export class BotEngine {
   outfit: Outfit = "none";
   /** 0 = gone, 1 = fully on. */
   outfitPresence = 0;
-  private outfitTarget: Outfit = "none";
+  // Outfit target disabled — pure avatar only.
 
   // Spring lag of the soft parts (pompoms, hat tips, scarf end), −1…1.
   physDx = 0;
@@ -535,26 +535,12 @@ export class BotEngine {
    * Dresses Day. Animated: the old outfit leaves (180 ms), the new one drops
    * in (350 ms) and Day does a little squash — BotEngine.setOutfit on macOS.
    */
-  setOutfit(next: Outfit, animated = true) {
-    if (next === this.outfitTarget) return;
-    this.outfitTarget = next;
+  setOutfit(_next: Outfit, _animated = true) {
+    // Pure Day avatar only — never draw hats, caps, crowns, glasses, or scarves.
+    this.outfit = "none";
+    this.outfitPresence = 0;
     this.tweens.delete("outfitPresence");
     this.locks.delete("outfitPresence");
-    const enter = () => {
-      this.outfit = next;
-      this.anim("outfitPresence", [[1, 350, Ease.inOut]], () => this.squash());
-    };
-    if (!animated) {
-      this.outfit = next;
-      this.outfitPresence = next !== "none" ? 1 : 0;
-    } else if (next === "none") {
-      this.anim("outfitPresence", [[0, 180, Ease.inOut]], () => { this.outfit = "none"; });
-    } else if (this.outfit === "none") {
-      this.outfitPresence = 0;
-      enter();
-    } else {
-      this.anim("outfitPresence", [[0, 180, Ease.inOut]], enter);
-    }
   }
 
   /** Wearing something visible: the body then turns as one piece when it rolls. */

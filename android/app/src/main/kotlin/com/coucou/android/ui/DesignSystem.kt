@@ -120,12 +120,13 @@ fun PillButton(
     val t = tokens()
     // [onDark]: on a hero surface (the hero panel, a sheet, the island): the tokens in force there, dark on the island whatever the theme.
     val bg = when {
+        kind == PillKind.DANGER && t.isDark -> 0xFF3A3537
         onDark -> if (kind == PillKind.PRIMARY) t.heroPrimary else t.heroButton
         kind == PillKind.PRIMARY -> t.primaryButton
         else -> t.secondaryButton
     }
     val fg = when {
-        kind == PillKind.DANGER -> t.danger
+        kind == PillKind.DANGER -> if (t.isDark) 0xFFFFC0BE else t.danger
         onDark -> if (kind == PillKind.PRIMARY) t.heroOnPrimary else t.heroText
         kind == PillKind.PRIMARY -> t.onPrimaryButton
         else -> t.text

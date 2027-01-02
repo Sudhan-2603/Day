@@ -167,14 +167,15 @@ class SystemAccessService {
       void this.checkSystemClipboard();
     });
 
-    // Periodic check (every 1.5s): native Tauri clipboard works even when overlay is unfocused.
+    // Lite mode: check clipboard every 4s and skip while hidden.
     const isTauri = "__TAURI_INTERNALS__" in window;
     this.clipboardCheckTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       if (!State.systemAccessModules.clipboard) return;
       if (isTauri || (typeof document !== "undefined" && document.hasFocus && document.hasFocus())) {
         void this.checkSystemClipboard();
       }
-    }, 1500);
+    }, 4000);
   }
 
   private async checkSystemClipboard() {
@@ -449,10 +450,11 @@ class SystemAccessService {
       this.triggerDeviceAlert("wifi", netName, "disconnected");
     });
 
-    // Periodic connectivity & real system check (every 30s to reduce subprocess overhead)
+    // Lite mode: check system info every 60s and skip while hidden.
     this.networkCheckTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
       void this.refreshRealSystemInfo();
-    }, 30_000);
+    }, 60_000);
     window.addEventListener("pagehide", () => this.stop(), { once: true });
   }
 }

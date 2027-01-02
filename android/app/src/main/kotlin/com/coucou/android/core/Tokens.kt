@@ -45,10 +45,16 @@ data class Tokens(
 ) {
     companion object {
         val DARK = Tokens(
-            bg = 0xFF000000, panel = 0xFF141518, panel2 = 0xFF1D1F23, line = 0xFF26282D,
-            text = 0xFFF5F6F8, textDim = 0xFF9398A1, textFaint = 0xFF6E737C,
-            primaryButton = 0xFFF5F6F8, onPrimaryButton = 0xFF0B0C0E, secondaryButton = 0xFF292A2D,
-            danger = 0xFFFF8D97, online = 0xFF34D399, washAlpha = 0.5,
+            // Day 2 / Android & Design system (Figma 8:3274 & 8:3278)
+            bg = 0xFF000000, panel = 0xFF171719, panel2 = 0xFF252528, line = 0xFF36363B,
+            text = 0xFFF7F7F8, textDim = 0xFFB9B9C1, textFaint = 0xFF8A8A93,
+            primaryButton = 0xFFFFFFFF, onPrimaryButton = 0xFF09090A, secondaryButton = 0xFF303034,
+            danger = 0xFFFF9BA1, online = 0xFF34D399, washAlpha = 0.0,
+            hero = 0xFF000000, sheet = 0xFF171719,
+            heroText = 0xFFF7F7F8, heroTextDim = 0xFFB9B9C1,
+            heroPrimary = 0xFFFFFFFF, heroOnPrimary = 0xFF09090A, heroButton = 0xFF303034,
+            heroLine = 0xFF36363B, heroFill = 0xFF252528,
+            diffAdded = 0xFF34D399, diffRemoved = 0xFFFF9BA1,
         )
 
         /** The light set: a pale page, white cards, near-black text; every pair is checked for WCAG AA in TokensTest. */
@@ -70,11 +76,11 @@ data class Tokens(
 /** The black surfaces: the hero panel on Home and the island over other apps. */
 object IslandSurface {
     const val BLACK = 0xFF000000L
-    const val PANEL = 0xFF141518L
-    const val HERO = 0xFF0E0F12L
-    const val TEXT = 0xFFF5F6F8L
-    const val TEXT_DIM = 0xFF9398A1L
-    const val ON_PRIMARY = 0xFF0B0C0EL
+    const val PANEL = 0xFF171719L
+    const val HERO = 0xFF000000L
+    const val TEXT = 0xFFF7F7F8L
+    const val TEXT_DIM = 0xFFB9B9C1L
+    const val ON_PRIMARY = 0xFF09090AL
 }
 
 /**
@@ -98,10 +104,10 @@ object Spacing {
 
 /** Corner radii (dp). Pills and chips are fully round. */
 object Radii {
-    const val PANEL = 20
+    const val PANEL = 16
     const val SHEET = 28
-    const val ISLAND_EXPANDED = 22
-    const val ISLAND_COMPACT = 14
+    const val ISLAND_EXPANDED = 30
+    const val ISLAND_COMPACT = 16
     const val HERO_BOTTOM = 30
 }
 
@@ -109,11 +115,11 @@ object Radii {
 data class TypeStep(val name: String, val sizeSp: Int, val lineSp: Int, val weight: Int)
 
 object TypeScale {
-    val DISPLAY = TypeStep("display", 28, 34, 700)
-    val TITLE = TypeStep("title", 20, 26, 700)
+    val DISPLAY = TypeStep("display", 32, 38, 700)
+    val TITLE = TypeStep("title", 22, 28, 700)
     val HEADLINE = TypeStep("headline", 16, 22, 600)
-    val BODY = TypeStep("body", 15, 22, 400)
-    val SECONDARY = TypeStep("secondary", 13, 18, 400)
+    val BODY = TypeStep("body", 15, 22, 500)
+    val SECONDARY = TypeStep("secondary", 14, 20, 500)
     val LABEL = TypeStep("label", 12, 16, 600)
     /** Only for the exact command and code in chat. */
     val MONO = TypeStep("mono", 12, 18, 400)

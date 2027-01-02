@@ -66,15 +66,17 @@ fun BottomBar(tabs: List<Tab>, selected: Tab?, onSelect: (Tab) -> Unit, alert: B
         for (tab in tabs) {
             val on = tab == selected
             val label = stringResource(tab.label())
+            val pillBg = if (on) (if (t.isDark) Color.White else t.panel2.c()) else Color.Transparent
+            val itemFg = if (on) (if (t.isDark) Color(0xFF09090A) else t.text.c()) else t.textDim.c()
             Box(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = Spacing.MIN_TOUCH.dp).clip(CircleShape).background(if (on) t.panel2.c() else Color.Transparent)
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = Spacing.MIN_TOUCH.dp).clip(CircleShape).background(pillBg)
                     .selectable(selected = on, role = Role.Tab, onClick = { onSelect(tab) })
                     .semantics { contentDescription = SpokenLabels.tab(label, alert && tab == Tab.HOME, homeAlert) },
                 contentAlignment = Alignment.Center,
             ) {
                 Column(Modifier.padding(horizontal = BarFit.ITEM_SIDE_PADDING_DP.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    DayIcon(tab.icon(), tint = if (on) t.text.c() else t.textDim.c(), size = 22.dp)
-                    Text(label, style = TypeScale.LABEL.style(if (on) t.text.c() else t.textDim.c()), maxLines = 1, softWrap = false)
+                    DayIcon(tab.icon(), tint = itemFg, size = 22.dp)
+                    Text(label, style = TypeScale.LABEL.style(itemFg), maxLines = 1, softWrap = false)
                 }
                 if (alert && tab == Tab.HOME) {
                     val amber = DayConst.STATES[BotState.APPROVAL]?.color?.let(::rgbColor) ?: Color(0xFFF5A524)

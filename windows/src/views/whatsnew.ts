@@ -37,7 +37,7 @@ function statValue(s: Stat): string {
 
 export function buildWhatsNew(): ViewHost {
   const stack = h("div", { class: "stack whatsnew-stack" });
-  const card = h("div", { class: "card wash" }, stack);
+  const card = h("div", { class: "card wash whatsnew-card" }, stack);
   card.style.setProperty("--wash", washRGBA("indigo"));
   const el = h("div", { class: "view" }, card);
 
@@ -88,7 +88,7 @@ export function buildWhatsNew(): ViewHost {
     stack.append(
       h("div", { class: "sub whatsnew-thanks", text: t("Day is free and open source. If it saves you time, you can buy Day a coffee.") }),
       h("div", { class: "actions" },
-        btn(`☕ ${t("Buy Day a coffee")}`, "primary", () => WhatsNew.openCoffee(COFFEE_URL)),
+        btn(t("Buy Day a coffee"), "primary", () => WhatsNew.openCoffee(COFFEE_URL)),
         btn(t("OK"), "secondary", () => WhatsNew.done()),
       ),
     );

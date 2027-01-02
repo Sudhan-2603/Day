@@ -108,8 +108,9 @@ export function seasonalOutfit(date: Date): Outfit {
 }
 
 /** "auto" → the season's outfit; anything else is worn as chosen. */
-export function resolveOutfit(selection: OutfitSelection, date: Date): Outfit {
-  return selection === "auto" ? seasonalOutfit(date) : selection;
+export function resolveOutfit(_selection: OutfitSelection, _date: Date): Outfit {
+  // Always render the pure Day avatar without caps, glasses, crowns, or seasonal hats.
+  return "none";
 }
 
 /**

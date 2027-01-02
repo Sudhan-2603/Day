@@ -12,9 +12,7 @@ import { buildChoose, buildUpload, buildUploading } from "./upload";
 import { renderIntegrationCard, type IntegrationCardHooks } from "./integrations";
 import { highlightRow, listRows, openRow } from "./github";
 import { pillDefinition, sessionSubtitle } from "../core/pills";
-import {
-  PlanCard, buildPlanPill, claudePillVisible, codexPillVisible, planCardOpen, refreshCodexPlanUsage,
-} from "./usage";
+import { PlanCard, planCardOpen } from "./usage";
 import { buildDiffCard } from "./diff";
 import { lastTextStep } from "../core/diff";
 import { Bridge } from "../core/bridge";
@@ -30,7 +28,9 @@ import { WHATSAPP_ID } from "../core/whatsapp";
 import { MAIL_ID } from "../core/mail";
 import { buildMailCard } from "./mail";
 import { SystemAccess } from "../island/system-access";
+import { applyLowRamClass, isLowRamMode, reportDeviceIssues } from "../island/device-health";
 import { buildAudioTrackerCard } from "./audio-tracker";
+import { renderDynamicPill } from "./custom-pills";
 import type { Outfit, OutfitSelection } from "../Day/wardrobe";
 import { language, t, tl, type Msg } from "../i18n/i18n";
 import type { ViewCommand } from "../island/shortcuts";
@@ -124,28 +124,49 @@ function stack(padLeft: number, padRight: number, ...children: Node[]): HTMLElem
   return el;
 }
 
-// ── Header ────────────────────────────────────────────────────────────────────
+// ── Header (Day 2 / Island) ───────────────────────────────────────────────────
 
 export function buildHeader(actions: ViewActions): ViewHost {
-  // Left corner island icons: Home, Message, Add Files, Live System CMD
-  const homeBtn = h("button", { title: "Home", onclick: () => actions.setView("overview") }, svg(ICONS.house, 16));
-  const messageBtn = h("button", { title: tl("Message"), onclick: () => actions.setView("prompt") }, svg(ICONS.bubbleRound, 16));
-  const addBtn = h("button", { title: "Add Files & Workspace Structure", onclick: () => actions.setView("launch") }, svg(ICONS.plus, 16));
-  const cmdBtn = h("button", { title: "Live System CMD", onclick: () => actions.openTerminal() }, svg(ICONS.terminal, 16, { stroke: 1.6 }));
-  // Offline status indicator (shown when no internet)
+  // Merged Day 2 / Island header:
+  // Left: live Day companion slot + 4 SVG icons only (Home, Message, Files, CMD).
+  // Right: circular Settings (gear) and Close (x) SVG buttons.
+  const homeBtn = h(
+    "button",
+    { class: "i2-icon-btn", title: "Home", "aria-label": "Home", onclick: () => actions.setView("overview") },
+    svg(ICONS.house, 16, { stroke: 1.8 }),
+  );
+  const messageBtn = h(
+    "button",
+    { class: "i2-icon-btn", title: tl("Message"), "aria-label": tl("Message"), onclick: () => actions.setView("prompt") },
+    svg(ICONS.bubbleRound, 16, { stroke: 1.8 }),
+  );
+  const filesBtn = h(
+    "button",
+    { class: "i2-icon-btn", title: "Files", "aria-label": "Files", onclick: () => actions.setView("upload") },
+    svg(ICONS.folder ?? ICONS.plus, 16, { stroke: 1.8 }),
+  );
+  const cmdBtn = h(
+    "button",
+    { class: "i2-icon-btn", title: "CMD", "aria-label": "CMD", onclick: () => actions.openTerminal() },
+    svg(ICONS.terminal, 16, { stroke: 1.8 }),
+  );
+
+  // Offline status indicator (shown only when offline)
   const offlinePill = h(
     "div",
     { class: "header-offline-pill", title: "You're offline — local features and local models work fine" },
     svg(ICONS.wifiSlash, 12, { stroke: 1.8 }),
     h("span", { text: "Offline" }),
   );
-  const headerNav = h("div", { class: "header-nav" }, homeBtn, messageBtn, addBtn, cmdBtn, offlinePill);
+  const headerNav = h("div", { class: "header-nav i2-header-nav" }, homeBtn, messageBtn, filesBtn, cmdBtn, offlinePill);
 
-  // Settings button flow: first click goes to mini settings, inside mini settings goes to control panel settings
+  // Settings flow: first click opens Island settings, second click opens Hub settings.
   const gearBtn = h(
     "button",
     {
+      class: "i2-icon-btn",
       title: tl("Settings"),
+      "aria-label": tl("Settings"),
       onclick: () => {
         if (State.view === "settings") {
           actions.openSettingsWindow();
@@ -154,80 +175,52 @@ export function buildHeader(actions: ViewActions): ViewHost {
         }
       },
     },
-    svg(ICONS.gearLine, 18, { stroke: 1.6 }),
+    svg(ICONS.gearLine, 17, { stroke: 1.8 }),
   );
-  const soundBtn = h("button", { title: tl("Mute"), onclick: () => actions.toggleSound() }, svg(ICONS.speakerLine, 18, { stroke: 1.6 }));
-  // Window control buttons in top-right of Island
+
+  // Window control buttons (shown on top-right when enabled in mini Settings)
   const minBtn = h(
     "button",
-    { class: "win-btn", title: "Minimize", onclick: () => actions.collapse() },
+    { class: "i2-icon-btn win-btn", title: "Minimize", "aria-label": "Minimize", onclick: () => actions.collapse() },
     svg(ICONS.minus, 14, { stroke: 2 }),
   );
   const maxBtn = h(
     "button",
-    { class: "win-btn", title: "Maximize", onclick: () => actions.toggleExpand() },
-    svg(ICONS.square, 13, { stroke: 1.6 }),
+    { class: "i2-icon-btn win-btn", title: "Maximize", "aria-label": "Maximize", onclick: () => actions.toggleExpand() },
+    svg(ICONS.square, 12, { stroke: 1.8 }),
   );
-  // Closes the Island completely and makes it invisible (wake-strip stays to reopen on hover)
+
+  // Close button folds/collapses the Island completely.
   const closeBtn = h(
     "button",
-    { class: "close win-btn", title: tl("Close"), onclick: () => actions.closeIsland() },
-    svg(ICONS.xmark, 16),
+    { class: "close i2-icon-btn", title: tl("Close"), "aria-label": tl("Close"), onclick: () => actions.closeIsland() },
+    svg(ICONS.xmark, 17, { stroke: 1.9 }),
   );
-  // Plan usage pills (off by default): before the gear, Claude first, as on the Mac.
-  const claudePill = buildPlanPill(false);
-  const codexPill = buildPlanPill(true);
-  const planPills = h("div", { class: "plan-pills" }, claudePill.el, codexPill.el);
-  let codexShown = false;
 
   const el = h(
     "div",
-    { id: "header" },
+    { id: "header", class: "i2-header" },
     headerNav,
-    h("div", { class: "header-actions" }, planPills, gearBtn, soundBtn, minBtn, maxBtn, closeBtn),
+    h("div", { class: "header-actions i2-header-actions" }, gearBtn, minBtn, maxBtn, closeBtn),
   );
-  const headerActions = el.lastElementChild as HTMLElement;
 
   return {
     el,
     sync() {
       const v = State.view;
-      homeBtn.classList.toggle("on", v === "overview");
+      homeBtn.classList.toggle("on", v === "overview" || v === "empty");
       messageBtn.classList.toggle("on", v === "prompt");
-      addBtn.classList.toggle("on", v === "launch");
+      filesBtn.classList.toggle("on", v === "upload" || v === "uploading" || v === "choose");
+      cmdBtn.classList.toggle("on", v === "launch" || v === "approval");
       gearBtn.classList.toggle("on", v === "settings");
-
-      // Offline pill visibility
       offlinePill.style.display = State.isOffline ? "flex" : "none";
-
-      clear(gearBtn);
-      gearBtn.append(svg(ICONS.gearLine, 18, { stroke: 1.6 }));
-      clear(soundBtn);
-      soundBtn.append(svg(State.settings.soundEnabled ? ICONS.speakerLine : ICONS.speakerSlashLine, 18, { stroke: 1.6 }));
-      const showControls = State.showIslandWindowControls;
-      minBtn.style.display = showControls ? "" : "none";
-      maxBtn.style.display = showControls ? "" : "none";
+      const showCtrl = State.showIslandWindowControls;
+      minBtn.style.display = showCtrl ? "" : "none";
+      maxBtn.style.display = showCtrl ? "" : "none";
       closeBtn.style.display = State.pendingApproval ? "none" : "";
-      syncPlanPills();
-      el.style.opacity = v === "confused" ? "0" : "1";
+      el.style.opacity = "1";
     },
   };
-
-  function syncPlanPills() {
-    const claudeOn = claudePillVisible();
-    const codexOn = codexPillVisible();
-    claudePill.el.style.display = claudeOn ? "" : "none";
-    codexPill.el.style.display = codexOn ? "" : "none";
-    planPills.classList.toggle("on", claudeOn || codexOn);
-    // Both pills: the right side tightens so it still clears the screen edge.
-    headerActions.classList.toggle("both-plans", claudeOn && codexOn);
-    if (claudeOn) claudePill.sync();
-    if (codexOn) codexPill.sync();
-    // Codex is asked when its pill comes into view (stale answers only).
-    const shown = codexOn && State.mode === "expanded";
-    if (shown && !codexShown) refreshCodexPlanUsage();
-    codexShown = shown;
-  }
 }
 
 // ── Overview ──────────────────────────────────────────────────────────────────
@@ -269,8 +262,46 @@ function buildOverview(actions: ViewActions): ViewHost {
     holdOpen: (on) => actions.holdOpen(on),
   });
 
+  const customPillsStrip = h("div", { class: "island-custom-pills-strip", style: "display:none" });
+  let customPillsKey = "";
+  function syncCustomPills() {
+    const enabled = (State.settings.customPills ?? []).filter((p) => p.enabled && p.showInMulti);
+    if (typeof document !== "undefined" && document.body?.dataset) {
+      document.body.dataset.hasCustomPills = enabled.length > 0 ? "1" : "0";
+      document.body.dataset.customPillCount = String(enabled.length);
+    }
+    if (enabled.length === 0) {
+      customPillsStrip.style.display = "none";
+      customPillsKey = "";
+      return;
+    }
+    const sys = SystemAccess.realSystemInfo;
+    const track = SystemAccess.audioTrack;
+    const livePills = enabled.map((p) => {
+      if (p.layout === "battery" && sys?.battery_level != null) {
+        return { ...p, value: `${sys.battery_level}%`, subtitle: sys.battery_level <= 15 ? "Low" : "Battery" };
+      }
+      if (p.layout === "media" && track.title && track.title !== "No media playing") {
+        return { ...p, name: track.title, subtitle: track.artist || p.subtitle };
+      }
+      if (p.layout === "status" && /wi-fi|wifi|net/i.test(p.name)) {
+        return { ...p, value: State.isOffline ? "Off" : "On", subtitle: sys?.network_name || "Network" };
+      }
+      return p;
+    });
+    const nextKey = livePills.map((p) => `${p.id}:${p.name}:${p.subtitle}:${p.value}:${p.accent}`).join("|");
+    if (nextKey === customPillsKey) return;
+    customPillsKey = nextKey;
+    clear(customPillsStrip);
+    customPillsStrip.style.display = "flex";
+    for (const p of livePills.slice(0, 4)) {
+      customPillsStrip.append(renderDynamicPill(p, { compact: true }));
+    }
+  }
+
   const el = h("div", { class: "view overview" },
     h("div", { class: "left" }, left),
+    customPillsStrip,
   );
 
   let detailOpen = false;
@@ -356,6 +387,7 @@ function buildOverview(actions: ViewActions): ViewHost {
       State.notify();
     },
     sync() {
+      syncCustomPills();
       const task = State.focusTask;
       if (task?.id !== lastFocus) {
         lastFocus = task?.id ?? null;
@@ -784,11 +816,15 @@ function buildSettings(actions: ViewActions): ViewHost {
     svg(ICONS.bell, 13),
     h("span", { text: "System Access" }),
   );
-  const ctrlBtn = h("button", {
-    class: "mini-sidebar-ctrl",
-    text: "Control Panel ↗",
-    onclick: () => actions.openSettingsWindow(),
-  });
+  const ctrlBtn = h(
+    "button",
+    {
+      class: "mini-sidebar-ctrl",
+      onclick: () => actions.openSettingsWindow(),
+    },
+    h("span", { text: "Control Panel" }),
+    svg(ICONS.arrowUpRight, 12, { stroke: 1.8 }),
+  );
 
   const sidebar = h(
     "div",
@@ -906,18 +942,6 @@ function buildSettings(actions: ViewActions): ViewHost {
       autoLabel,
       h("div", { class: "seg" }, ...segButtons),
       soundSwitch,
-    ),
-    h(
-      "div",
-      { class: "mini-row mini-additional-settings-row", style: "margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);flex-direction:column;gap:6px" },
-      h("button", {
-        class: "link-btn",
-        style: "display:flex;align-items:center;width:100%;justify-content:space-between;padding:4px 0;font-size:12px;color:#fff",
-        onclick: () => actions.openSettingsWindow(),
-      },
-        h("span", { style: "font-weight:500", text: "Additional Settings" }),
-        h("span", { style: "font-size:11px;color:#8e8e93", text: "Open Full Settings Window ↗" }),
-      ),
     ),
   );
 
@@ -1119,7 +1143,7 @@ function buildSettings(actions: ViewActions): ViewHost {
   });
   const openAudioBtn = h("button", {
     class: "link-btn",
-    text: "Audio View ↗",
+    text: "Audio View",
     onclick: () => actions.setView("audio"),
   });
   const testNotifBtn = h("button", {
@@ -1183,8 +1207,12 @@ function buildSettings(actions: ViewActions): ViewHost {
       "div",
       { class: "system-monitor-side" },
       h("div", { class: "system-monitor-card" },
-        h("div", { class: "system-monitor-title" }, h("span", { text: " GPU Graphics" })),
+        h("div", { class: "system-monitor-title" }, h("span", { text: "GPU (Integrated)" })),
         gpuVal,
+      ),
+      h("div", { class: "system-monitor-card" },
+        h("div", { class: "system-monitor-title" }, h("span", { text: "Dedicated GPU" })),
+        h("span", { class: "system-monitor-val", text: "Auto-detect" }),
       ),
       h("div", { class: "system-monitor-card" },
         h("div", { class: "system-monitor-title" }, h("span", { text: " Network Traffic" })),
@@ -1197,6 +1225,125 @@ function buildSettings(actions: ViewActions): ViewHost {
     ),
   );
 
+  // ── Wi-Fi & Bluetooth live connection rows (click icon → Windows Settings) ──
+  let wifiOn = typeof navigator !== "undefined" ? navigator.onLine : true;
+  let btOn = (() => {
+    try {
+      return localStorage.getItem("day.bt.on") !== "0";
+    } catch {
+      return true;
+    }
+  })();
+
+  const wifiStatusEl = h("span", {
+    class: wifiOn ? "conn-status on" : "conn-status",
+    text: wifiOn ? "ON" : "OFF",
+  });
+  const wifiSwitch = h("button", {
+    class: wifiOn ? "switch on" : "switch",
+    title: "Toggle Wi-Fi",
+    onclick: () => {
+      const target = !wifiOn;
+      wifiSwitch.disabled = true;
+      void Bridge.setRadioState("wifi", target).then((res) => {
+        wifiSwitch.disabled = false;
+        if (res && !res.ok) {
+          SystemAccess.postNotification({
+            app: "Wi-Fi",
+            title: "Wi-Fi Toggle Failed",
+            body: res.message,
+            icon: "wifi",
+          });
+          return;
+        }
+        wifiOn = target;
+        wifiSwitch.classList.toggle("on", wifiOn);
+        wifiStatusEl.textContent = wifiOn ? "ON" : "OFF";
+        wifiStatusEl.classList.toggle("on", wifiOn);
+        SystemAccess.triggerDeviceAlert("wifi", SystemAccess.realSystemInfo?.network_name || "Wi-Fi", wifiOn ? "connected" : "disconnected");
+      }).catch(() => {
+        wifiSwitch.disabled = false;
+      });
+    },
+  });
+  const wifiIconBtn = h(
+    "button",
+    {
+      class: "conn-icon-btn",
+      title: "Open Wi-Fi Settings",
+      "aria-label": "Open Wi-Fi Settings",
+      onclick: () => actions.openUrl("ms-settings:network-wifi"),
+    },
+    svg(ICONS.wifiSlash, 13, { stroke: 1.8 }),
+  );
+
+  const btStatusEl = h("span", {
+    class: btOn ? "conn-status on" : "conn-status",
+    text: btOn ? "ON" : "OFF",
+  });
+  const btSwitch = h("button", {
+    class: btOn ? "switch on" : "switch",
+    title: "Toggle Bluetooth",
+    onclick: () => {
+      const target = !btOn;
+      btSwitch.disabled = true;
+      void Bridge.setRadioState("bluetooth", target).then((res) => {
+        btSwitch.disabled = false;
+        if (res && !res.ok) {
+          SystemAccess.postNotification({
+            app: "Bluetooth",
+            title: "Bluetooth Toggle Failed",
+            body: res.message,
+            icon: "bell",
+          });
+          return;
+        }
+        btOn = target;
+        try {
+          localStorage.setItem("day.bt.on", btOn ? "1" : "0");
+        } catch {}
+        btSwitch.classList.toggle("on", btOn);
+        btStatusEl.textContent = btOn ? "ON" : "OFF";
+        btStatusEl.classList.toggle("on", btOn);
+        SystemAccess.triggerDeviceAlert("bluetooth", "Bluetooth", btOn ? "connected" : "disconnected");
+      }).catch(() => {
+        btSwitch.disabled = false;
+      });
+    },
+  });
+
+  // Sync actual OS Wi-Fi & Bluetooth radio state on demand (only when System Access tab opens)
+  let radioSynced = false;
+  function syncRadiosOnce() {
+    if (radioSynced) return;
+    radioSynced = true;
+    void Bridge.getRadioStates().then((rs) => {
+      if (!rs) return;
+      if (rs.wifi_available) {
+        wifiOn = rs.wifi_on;
+        wifiSwitch.classList.toggle("on", wifiOn);
+        wifiStatusEl.textContent = wifiOn ? "ON" : "OFF";
+        wifiStatusEl.classList.toggle("on", wifiOn);
+      }
+      if (rs.bluetooth_available) {
+        btOn = rs.bluetooth_on;
+        btSwitch.classList.toggle("on", btOn);
+        btStatusEl.textContent = btOn ? "ON" : "OFF";
+        btStatusEl.classList.toggle("on", btOn);
+      }
+    });
+  }
+  const btIconBtn = h(
+    "button",
+    {
+      class: "conn-icon-btn",
+      title: "Open Bluetooth Settings",
+      "aria-label": "Open Bluetooth Settings",
+      onclick: () => actions.openUrl("ms-settings:bluetooth"),
+    },
+    svg(ICONS.bell, 13, { stroke: 1.8 }),
+  );
+
   const systemSection = h(
     "div",
     { class: "mini-section", style: "display:none" },
@@ -1207,6 +1354,26 @@ function buildSettings(actions: ViewActions): ViewHost {
       networkStatusLabel,
       h("div", { class: "grow" }),
       systemDeviceLabel,
+    ),
+    h(
+      "div",
+      { class: "mini-row" },
+      h("div", { style: "display:flex;align-items:center;gap:6px" },
+        wifiIconBtn,
+        h("span", { class: "mini-row-label", text: "Wi-Fi" }),
+        wifiStatusEl,
+      ),
+      wifiSwitch,
+    ),
+    h(
+      "div",
+      { class: "mini-row" },
+      h("div", { style: "display:flex;align-items:center;gap:6px" },
+        btIconBtn,
+        h("span", { class: "mini-row-label", text: "Bluetooth" }),
+        btStatusEl,
+      ),
+      btSwitch,
     ),
     h(
       "div",
@@ -1297,6 +1464,25 @@ function buildSettings(actions: ViewActions): ViewHost {
   let metricsTimer: number | null = null;
   async function refreshMetrics() {
     try {
+      const live = await Bridge.getLiveTelemetry();
+      if (live) {
+        cpuPercentVal.textContent = `${live.cpu_percent}%`;
+        cpuFill.style.width = `${Math.min(100, Math.max(0, live.cpu_percent))}%`;
+        ramVal.textContent = `${live.ram_used_gb} / ${live.ram_total_gb} GB (${live.ram_percent}%)`;
+        ramFill.style.width = `${Math.min(100, Math.max(0, live.ram_percent))}%`;
+        storageVal.textContent = `${live.storage_used_gb} / ${live.storage_total_gb} GB (${live.storage_percent}%)`;
+        storageFill.style.width = `${Math.min(100, Math.max(0, live.storage_percent))}%`;
+        gpuVal.textContent = live.dedicated_gpu_name
+          ? `${live.gpu_name} · ${live.dedicated_gpu_name}`
+          : (live.gpu_name || "Integrated Graphics");
+        networkVal.textContent = `RX: ${live.network_rx_mb} MB | TX: ${live.network_tx_mb} MB`;
+        const sys = SystemAccess.realSystemInfo;
+        hostVal.textContent = sys?.computer_name
+          ? (live.battery_percent != null ? `${sys.computer_name} (${live.battery_percent}%)` : sys.computer_name)
+          : "Workstation";
+        reportDeviceIssues(live);
+        return;
+      }
       const m = await Bridge.getSystemMetrics();
       if (m) {
         cpuPercentVal.textContent = `${m.cpu_percent}%`;
@@ -1355,7 +1541,7 @@ function buildSettings(actions: ViewActions): ViewHost {
       networkStatusLabel.style.color = online ? "#ffffff" : "#f59e0b";
 
       if (sys?.battery_level != null) {
-        systemDeviceLabel.textContent = `${sys.computer_name} • ${sys.battery_level}% 🔋`;
+        systemDeviceLabel.textContent = `${sys.computer_name} · ${sys.battery_level}%`;
       } else if (sys?.computer_name) {
         systemDeviceLabel.textContent = `${sys.computer_name}`;
       }
@@ -1363,20 +1549,24 @@ function buildSettings(actions: ViewActions): ViewHost {
       // Real audio track summary
       const track = SystemAccess.audioTrack;
       realAudioDetail.textContent = track.playing
-        ? `▶ ${track.title}`
+        ? `Playing: ${track.title}`
         : track.title && track.title !== "No media playing"
-          ? `⏸ ${track.title}`
+          ? `Paused: ${track.title}`
           : "Idle";
 
       // Real clipboard summary
       const clip = SystemAccess.activeClipboard;
       realClipDetail.textContent = clip?.text ? `"${clip.text.slice(0, 18)}..."` : "Empty";
 
+      applyLowRamClass();
       const settingsVisible = State.mode === "expanded" && State.view === "settings";
+      if (settingsVisible && activeTab === "system") {
+        syncRadiosOnce();
+      }
       if (settingsVisible && activeTab === "system" && State.systemAccessModules.monitoring) {
         if (!metricsTimer) {
           void refreshMetrics();
-          metricsTimer = window.setInterval(() => void refreshMetrics(), 2500);
+          metricsTimer = window.setInterval(() => void refreshMetrics(), isLowRamMode() ? 6000 : 2500);
         }
       } else if (metricsTimer) {
         window.clearInterval(metricsTimer);

@@ -241,13 +241,165 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     modelName,
     svg(ICONS.chevronUpDown, 9, { stroke: 2 }),
   );
-  // The Mail switch (classic Outlook, Windows): on, the AI sees the latest messages and may
-  // prepare actions on them, which run only after a click on the plan's card.
-  const mailBtn = h("button", { class: "mail-toggle", title: tl("Lets the AI see your latest messages and prepare actions on them. Nothing happens until you click Run.") },
-    h("span", { text: "✉" }), h("span", { text: tl("Mail") }));
+  // ── 3-step Mail Draft → Review flow (matches Ask Day Figma layout) ────────
+  const mailToInput = h("input", {
+    type: "email",
+    class: "mail-compose-input",
+    placeholder: "recipient@example.com",
+    value: (() => {
+      try {
+        return localStorage.getItem("day.mail.to") ?? "";
+      } catch {
+        return "";
+      }
+    })(),
+    spellcheck: "false",
+  }) as HTMLInputElement;
+
+  const mailSubjectInput = h("input", {
+    type: "text",
+    class: "mail-compose-input",
+    placeholder: "Release notes for review",
+    spellcheck: "false",
+  }) as HTMLInputElement;
+
+  const mailBodyInput = h("textarea", {
+    class: "mail-compose-textarea",
+    placeholder: "Write your message…",
+    rows: "2",
+  }) as HTMLTextAreaElement;
+
+  const reviewTo = h("span", { class: "mail-review-val" });
+  const reviewSubject = h("span", { class: "mail-review-val" });
+  const reviewBody = h("div", { class: "mail-review-val mail-review-body" });
+
+  let mailStep: "chat" | "draft" | "review" = "chat";
+  const syncChatExpand = () => {
+    const isExp = mailStep !== "chat" || picker.isOpen;
+    if (isExp) document.body.dataset.chatExpanded = "1";
+    else delete document.body.dataset.chatExpanded;
+  };
+  const closeMailFlow = () => {
+    mailStep = "chat";
+    mailCompose.classList.remove("open", "review");
+    mailDraftPanel.style.display = "none";
+    mailReviewPanel.style.display = "none";
+    bar.style.display = "";
+    modelRow.style.display = "";
+    log.style.display = "";
+    mailBtn.classList.remove("on");
+    MailChat.on = false;
+    syncChatExpand();
+    onHeightChange();
+  };
+
+  const openMailReview = () => {
+    const to = mailToInput.value.trim();
+    if (!to) {
+      mailToInput.focus();
+      return;
+    }
+    try {
+      localStorage.setItem("day.mail.to", to);
+    } catch {}
+    mailStep = "review";
+    reviewTo.textContent = to;
+    reviewSubject.textContent = mailSubjectInput.value.trim() || "Message from Day";
+    reviewBody.textContent =
+      mailBodyInput.value.trim() ||
+      input.value.trim() ||
+      log.lastElementChild?.textContent?.trim() ||
+      "Shared from Day";
+    mailDraftPanel.style.display = "none";
+    mailReviewPanel.style.display = "flex";
+    mailCompose.classList.add("open", "review");
+    onHeightChange();
+  };
+
+  const sendMailNow = () => {
+    const to = mailToInput.value.trim();
+    if (!to) {
+      mailToInput.focus();
+      return;
+    }
+    const subj = encodeURIComponent(mailSubjectInput.value.trim() || "Message from Day");
+    const bodyText =
+      mailBodyInput.value.trim() ||
+      input.value.trim() ||
+      log.lastElementChild?.textContent?.trim() ||
+      "Shared from Day";
+    void Bridge.openUrl(`mailto:${encodeURIComponent(to)}?subject=${subj}&body=${encodeURIComponent(bodyText)}`);
+    closeMailFlow();
+  };
+
+  const mailFieldRow = (label: string, control: HTMLElement) =>
+    h("div", { class: "mail-draft-row" }, h("span", { class: "mail-draft-label", text: label }), control);
+
+  const mailDraftPanel = h(
+    "div",
+    { class: "mail-draft-panel", style: "display:none" },
+    h("div", { class: "mail-draft-title", text: "Draft an email" }),
+    mailFieldRow("To", mailToInput),
+    mailFieldRow("Subject", mailSubjectInput),
+    mailFieldRow("Message", mailBodyInput),
+    h(
+      "div",
+      { class: "mail-draft-actions" },
+      h("button", { class: "mail-btn-cancel", type: "button", text: "Cancel", onclick: closeMailFlow }),
+      h("button", { class: "mail-btn-primary", type: "button", text: "Review draft", onclick: openMailReview }),
+    ),
+  );
+
+  const mailReviewPanel = h(
+    "div",
+    { class: "mail-draft-panel", style: "display:none" },
+    h("div", { class: "mail-draft-title", text: "Review your draft" }),
+    mailFieldRow("To", reviewTo),
+    mailFieldRow("Subject", reviewSubject),
+    mailFieldRow("Message", reviewBody),
+    h(
+      "div",
+      { class: "mail-draft-actions" },
+      h("button", {
+        class: "mail-btn-cancel",
+        type: "button",
+        text: "Back to draft",
+        onclick: () => {
+          mailStep = "draft";
+          mailReviewPanel.style.display = "none";
+          mailDraftPanel.style.display = "flex";
+          mailCompose.classList.remove("review");
+          onHeightChange();
+        },
+      }),
+      h("button", { class: "mail-btn-primary", type: "button", text: "Send", onclick: sendMailNow }),
+    ),
+  );
+
+  const mailCompose = h("div", { class: "mail-compose" }, mailDraftPanel, mailReviewPanel);
+
+  const mailBtn = h("button", { class: "mail-toggle", title: tl("Draft and send an email directly from Day.") },
+    svg(ICONS.bubbleRound, 12, { stroke: 1.8 }), h("span", { text: tl("Mail") }));
   mailBtn.addEventListener("click", () => {
-    MailChat.on = !MailChat.on;
-    mailBtn.classList.toggle("on", MailChat.on);
+    if (mailStep === "chat") {
+      mailStep = "draft";
+      if (!mailBodyInput.value.trim() && input.value.trim()) {
+        mailBodyInput.value = input.value.trim();
+      }
+      mailCompose.classList.add("open");
+      mailDraftPanel.style.display = "flex";
+      mailReviewPanel.style.display = "none";
+      bar.style.display = "none";
+      modelRow.style.display = "none";
+      log.style.display = "none";
+      MailChat.on = true;
+      mailBtn.classList.add("on");
+      syncChatExpand();
+      window.setTimeout(() => mailToInput.focus(), 20);
+      onHeightChange();
+    } else {
+      closeMailFlow();
+    }
   });
   const modelRow = h("div", { class: "model-row" }, modelBtn);
   if (HOST_OS === "windows") modelRow.prepend(mailBtn);
@@ -263,8 +415,10 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
   const picker = buildPicker(() => {
     body.classList.toggle("picking", picker.isOpen);
     drawModelButton();
+    syncChatExpand();
+    onHeightChange();
   });
-  body.append(offlineBanner, chipRow, log, picker.el, modelRow, bar);
+  body.append(offlineBanner, chipRow, log, picker.el, modelRow, mailCompose, bar);
   void loadSubscriptions().then(() => drawModelButton());
 
   const el = h("div", { class: "view" }, h("div", { class: "card wash chat-card" }, body));
@@ -320,6 +474,41 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
     Sound.play("send");
 
     State.chatHistory.push({ id: nextId++, role: "user", content: query });
+
+    // ── /Reminders (or /Remainders) command → create a reminder in Daybit ──
+    const remMatch = query.match(/^\/rema?inders?\b\s*(.*)$/i);
+    if (remMatch) {
+      const text = remMatch[1].trim();
+      if (!text) {
+        State.chatHistory.push({
+          id: nextId++,
+          role: "assistant",
+          content: "Usage: `/Reminders Buy milk tomorrow 5 PM`",
+        });
+      } else {
+        try {
+          const raw = localStorage.getItem("day.daybit.tasks");
+          const list = raw && Array.isArray(JSON.parse(raw)) ? JSON.parse(raw) : [];
+          list.unshift({ id: `rem-${Date.now()}`, title: text, due: "Daybit Reminder", done: false });
+          localStorage.setItem("day.daybit.tasks", JSON.stringify(list));
+        } catch {}
+        State.chatHistory.push({
+          id: nextId++,
+          role: "assistant",
+          content: `Reminder saved to Daybit: **${text}**`,
+        });
+      }
+      State.stateOverride = null;
+      Sound.play("finish");
+      sending = false;
+      live = null;
+      renderedCount = -1;
+      drawModelButton();
+      State.notify();
+      onHeightChange();
+      return;
+    }
+
     State.stateOverride = "thinking";
     State.notify();
     onHeightChange();
@@ -366,7 +555,7 @@ export function buildPrompt(onHeightChange: () => void): ViewHost {
           role: "assistant",
           content: offlineRes.handled
             ? offlineRes.reply
-            : "⚡ **Connection lost** — I couldn't reach the server.\n\n"
+            : "**Connection lost** — I couldn't reach the server.\n\n"
               + (isLocalAvailable
                 ? "Try switching to your **local model** (Ollama / LM Studio) in the model picker above — it works offline."
                 : offlineRes.reply),

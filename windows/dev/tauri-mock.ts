@@ -23,4 +23,5 @@ let cb = 0;
   },
   metadata: { currentWindow: { label: "hub" }, currentWebview: { label: "hub", windowLabel: "hub" } },
 };
+(window as any).__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
 (window as any).__emit = (event: string, payload: unknown) => listeners.get(event)?.({ event, id: 0, payload });

@@ -71,7 +71,7 @@ export function buildLaunch(actions: ViewActions): ViewHost {
   const cmdRunBtn = h("button", {
     class: "link-btn",
     style: "font-size:11px;color:#86efac",
-    text: "Open CMD ⚡",
+    text: "Open CMD",
     onclick: () => void Bridge.openSystemCmd(),
   });
 

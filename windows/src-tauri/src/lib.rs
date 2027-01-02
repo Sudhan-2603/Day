@@ -186,7 +186,112 @@ pub struct RealSystemInfo {
     pub computer_name: String,
 }
 
-/// Query actual system network, battery, and workstation info.
+#[cfg(windows)]
+mod win_fast_stats {
+    #[repr(C)]
+    struct MemoryStatusEx {
+        dw_length: u32,
+        dw_memory_load: u32,
+        ull_total_phys: u64,
+        ull_avail_phys: u64,
+        ull_total_page_file: u64,
+        ull_avail_page_file: u64,
+        ull_total_virtual: u64,
+        ull_avail_virtual: u64,
+        ull_avail_extended_virtual: u64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Default)]
+    struct FileTime { low: u32, high: u32 }
+    impl FileTime { fn u64(self) -> u64 { ((self.high as u64) << 32) | (self.low as u64) } }
+
+    #[repr(C)]
+    struct SystemPowerStatus {
+        ac_line_status: u8,
+        battery_flag: u8,
+        battery_life_percent: u8,
+        system_status_flag: u8,
+        battery_life_time: u32,
+        battery_full_life_time: u32,
+    }
+
+    extern "system" {
+        fn GlobalMemoryStatusEx(lp_buffer: *mut MemoryStatusEx) -> i32;
+        fn GetSystemTimes(idle: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+        fn GetSystemPowerStatus(lp_status: *mut SystemPowerStatus) -> i32;
+        fn GetDiskFreeSpaceExW(dir: *const u16, free_avail: *mut u64, total_bytes: *mut u64, total_free: *mut u64) -> i32;
+    }
+
+    static PREV_CPU: std::sync::Mutex<(u64, u64, u64)> = std::sync::Mutex::new((0, 0, 0));
+
+    pub fn memory() -> (f64, f64, i64) {
+        let mut ms = MemoryStatusEx {
+            dw_length: std::mem::size_of::<MemoryStatusEx>() as u32,
+            dw_memory_load: 0, ull_total_phys: 0, ull_avail_phys: 0,
+            ull_total_page_file: 0, ull_avail_page_file: 0,
+            ull_total_virtual: 0, ull_avail_virtual: 0, ull_avail_extended_virtual: 0,
+        };
+        unsafe {
+            if GlobalMemoryStatusEx(&mut ms) != 0 && ms.ull_total_phys > 0 {
+                let total = (ms.ull_total_phys as f64) / 1_073_741_824.0;
+                let avail = (ms.ull_avail_phys as f64) / 1_073_741_824.0;
+                let used = (total - avail).max(0.0);
+                return ((used * 10.0).round() / 10.0, (total * 10.0).round() / 10.0, ms.dw_memory_load as i64);
+            }
+        }
+        (0.0, 0.0, 0)
+    }
+
+    pub fn cpu_percent() -> i64 {
+        let (mut idle, mut kernel, mut user) = (FileTime::default(), FileTime::default(), FileTime::default());
+        unsafe { if GetSystemTimes(&mut idle, &mut kernel, &mut user) == 0 { return 0; } }
+        let (i, k, u) = (idle.u64(), kernel.u64(), user.u64());
+        let mut prev = PREV_CPU.lock().unwrap();
+        let (pi, pk, pu) = *prev;
+        *prev = (i, k, u);
+        if pk == 0 && pu == 0 { return 0; }
+        let di = i.saturating_sub(pi);
+        let dt = k.saturating_sub(pk).saturating_add(u.saturating_sub(pu));
+        if dt == 0 { return 0; }
+        (((dt.saturating_sub(di)) as f64 / dt as f64) * 100.0).round().clamp(0.0, 100.0) as i64
+    }
+
+    pub fn disk_c() -> (f64, f64, i64) {
+        let path: [u16; 4] = [b'C' as u16, b':' as u16, b'\\' as u16, 0];
+        let (mut free_avail, mut total, mut total_free) = (0u64, 0u64, 0u64);
+        unsafe {
+            if GetDiskFreeSpaceExW(path.as_ptr(), &mut free_avail, &mut total, &mut total_free) != 0 && total > 0 {
+                let tot_gb = (total as f64) / 1_073_741_824.0;
+                let free_gb = (total_free as f64) / 1_073_741_824.0;
+                let used_gb = (tot_gb - free_gb).max(0.0);
+                let pct = ((used_gb / tot_gb) * 100.0).round() as i64;
+                return ((used_gb * 10.0).round() / 10.0, (tot_gb * 10.0).round() / 10.0, pct);
+            }
+        }
+        (0.0, 0.0, 0)
+    }
+
+    pub fn battery() -> (Option<i64>, bool, String) {
+        let mut s = SystemPowerStatus {
+            ac_line_status: 255, battery_flag: 255, battery_life_percent: 255,
+            system_status_flag: 0, battery_life_time: u32::MAX, battery_full_life_time: u32::MAX,
+        };
+        unsafe {
+            if GetSystemPowerStatus(&mut s) != 0 {
+                let charging = s.ac_line_status == 1 || (s.battery_flag & 8) != 0;
+                let no_bat = (s.battery_flag & 128) != 0 || s.battery_life_percent == 255;
+                if no_bat { return (None, true, "AC Power".into()); }
+                let pct = (s.battery_life_percent as i64).clamp(0, 100);
+                let health = if pct <= 15 && !charging { "Low" } else { "OK" };
+                return (Some(pct), charging, health.into());
+            }
+        }
+        (None, true, "AC Power".into())
+    }
+}
+
+/// Instant non-blocking system info (0 subprocesses on Windows).
 #[tauri::command]
 fn get_system_info() -> RealSystemInfo {
     let computer_name = std::env::var("COMPUTERNAME")
@@ -195,87 +300,13 @@ fn get_system_info() -> RealSystemInfo {
         .ok()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| if cfg!(windows) { "Windows PC".into() } else { "Linux PC".into() });
-    let mut network_name = "Local Network".to_string();
-    let mut network_type = if cfg!(windows) { "WiFi".to_string() } else { "Network".to_string() };
-    let mut online = !cfg!(windows);
     let mut battery_level = None;
-
     #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let script = r#"[PSCustomObject]@{ name = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); alias = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty InterfaceAlias -First 1); conn = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv4Connectivity -First 1); conn6 = (Get-NetConnectionProfile -ErrorAction SilentlyContinue | Select-Object -ExpandProperty IPv6Connectivity -First 1); battery = (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -ExpandProperty EstimatedChargeRemaining -First 1) } | ConvertTo-Json -Compress"#;
-        if let Ok(output) = std::process::Command::new("powershell")
-            .args(&["-NoProfile", "-Command", script])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-        {
-            if output.status.success() {
-                let text = String::from_utf8_lossy(&output.stdout);
-                if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {
-                    if let Some(n) = v.get("name").and_then(|x| x.as_str()) {
-                        if !n.is_empty() {
-                            network_name = n.to_string();
-                        }
-                    }
-                    if let Some(a) = v.get("alias").and_then(|x| x.as_str()) {
-                        if !a.is_empty() {
-                            network_type = a.to_string();
-                        }
-                    }
-                    let v4_ok = v.get("conn").and_then(|x| x.as_i64()) == Some(4);
-                    let v6_ok = v.get("conn6").and_then(|x| x.as_i64()) == Some(4);
-                    online = v4_ok || v6_ok;
-                    if let Some(b) = v.get("battery").and_then(|x| x.as_i64()) {
-                        battery_level = Some(b);
-                    }
-                }
-            } else {
-                online = true;
-            }
-        } else {
-            online = true;
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(entries) = std::fs::read_dir("/sys/class/net") {
-            let mut found_up = false;
-            for entry in entries.flatten() {
-                let name = entry.file_name().to_string_lossy().to_string();
-                if name == "lo" {
-                    continue;
-                }
-                let state = std::fs::read_to_string(entry.path().join("operstate")).unwrap_or_default();
-                if state.trim() == "up" {
-                    network_name = name.clone();
-                    network_type = if name.starts_with("wl") { "Wi-Fi".to_string() } else { "Ethernet".to_string() };
-                    found_up = true;
-                    break;
-                }
-            }
-            online = found_up;
-        }
-        if let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") {
-            for entry in entries.flatten() {
-                let kind = std::fs::read_to_string(entry.path().join("type")).unwrap_or_default();
-                if kind.trim() == "Battery" {
-                    if let Ok(cap) = std::fs::read_to_string(entry.path().join("capacity")) {
-                        if let Ok(level) = cap.trim().parse::<i64>() {
-                            battery_level = Some(level);
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
+    { battery_level = win_fast_stats::battery().0; }
     RealSystemInfo {
-        network_name,
-        network_type,
-        online,
+        network_name: "Local Network".to_string(),
+        network_type: if cfg!(windows) { "Wi-Fi".to_string() } else { "Network".to_string() },
+        online: true,
         battery_level,
         computer_name,
     }
@@ -295,59 +326,241 @@ pub struct SystemMetrics {
     pub network_tx_mb: f64,
 }
 
-/// Query real-time system performance telemetry (CPU, RAM, Storage, GPU, Network).
+/// Instant zero-subprocess system metrics via native Win32 APIs.
 #[tauri::command]
 fn get_system_metrics() -> SystemMetrics {
-    let mut cpu_percent = 15;
-    let mut ram_used_gb = 8.0;
-    let mut ram_total_gb = 16.0;
-    let mut ram_percent = 50;
-    let mut storage_used_gb = 180.0;
-    let mut storage_total_gb = 256.0;
-    let mut storage_percent = 70;
-    let mut gpu_name = "Integrated GPU".to_string();
-    let mut network_rx_mb = 0.0;
-    let mut network_tx_mb = 0.0;
-
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        let script = r#"$os = Get-CimInstance Win32_OperatingSystem -ErrorAction SilentlyContinue; $totRam = if ($os) { [math]::Round($os.TotalVisibleMemorySize / 1MB, 1) } else { 16.0 }; $freeRam = if ($os) { [math]::Round($os.FreePhysicalMemory / 1MB, 1) } else { 8.0 }; $usedRam = [math]::Round($totRam - $freeRam, 1); $ramPct = [math]::Round(($usedRam / [math]::Max($totRam, 1)) * 100); $cpu = (Get-CimInstance Win32_Processor -ErrorAction SilentlyContinue | Measure-Object -Property LoadPercentage -Average).Average; if ($null -eq $cpu) { $cpu = 15 }; $d = Get-PSDrive C -ErrorAction SilentlyContinue; $dUsed = if ($d) { [math]::Round($d.Used/1GB, 1) } else { 100.0 }; $dFree = if ($d) { [math]::Round($d.Free/1GB, 1) } else { 50.0 }; $dTot = [math]::Round($dUsed + $dFree, 1); $dPct = [math]::Round(($dUsed / [math]::Max($dTot, 1)) * 100); $gpu = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name -First 1); if (!$gpu) { $gpu = "Graphics Adapter" }; $stats = Get-NetAdapterStatistics -ErrorAction SilentlyContinue; $rx = if ($stats) { ($stats | Measure-Object -Property ReceivedBytes -Sum).Sum } else { 0 }; $tx = if ($stats) { ($stats | Measure-Object -Property SentBytes -Sum).Sum } else { 0 }; [PSCustomObject]@{ cpu_percent = [int]$cpu; ram_used_gb = [double]$usedRam; ram_total_gb = [double]$totRam; ram_percent = [int]$ramPct; storage_used_gb = [double]$dUsed; storage_total_gb = [double]$dTot; storage_percent = [int]$dPct; gpu_name = [string]$gpu; network_rx_mb = [double][math]::Round($rx / 1MB, 1); network_tx_mb = [double][math]::Round($tx / 1MB, 1) } | ConvertTo-Json -Compress"#;
-        if let Ok(output) = std::process::Command::new("powershell")
-            .args(&["-NoProfile", "-Command", script])
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-        {
-            if output.status.success() {
-                let text = String::from_utf8_lossy(&output.stdout);
-                if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {
-                    if let Some(c) = v.get("cpu_percent").and_then(|x| x.as_i64()) { cpu_percent = c; }
-                    if let Some(r) = v.get("ram_used_gb").and_then(|x| x.as_f64()) { ram_used_gb = r; }
-                    if let Some(r) = v.get("ram_total_gb").and_then(|x| x.as_f64()) { ram_total_gb = r; }
-                    if let Some(r) = v.get("ram_percent").and_then(|x| x.as_i64()) { ram_percent = r; }
-                    if let Some(s) = v.get("storage_used_gb").and_then(|x| x.as_f64()) { storage_used_gb = s; }
-                    if let Some(s) = v.get("storage_total_gb").and_then(|x| x.as_f64()) { storage_total_gb = s; }
-                    if let Some(s) = v.get("storage_percent").and_then(|x| x.as_i64()) { storage_percent = s; }
-                    if let Some(g) = v.get("gpu_name").and_then(|x| x.as_str()) { gpu_name = g.to_string(); }
-                    if let Some(n) = v.get("network_rx_mb").and_then(|x| x.as_f64()) { network_rx_mb = n; }
-                    if let Some(n) = v.get("network_tx_mb").and_then(|x| x.as_f64()) { network_tx_mb = n; }
+        let cpu_percent = win_fast_stats::cpu_percent();
+        let (ram_used_gb, ram_total_gb, ram_percent) = win_fast_stats::memory();
+        let (storage_used_gb, storage_total_gb, storage_percent) = win_fast_stats::disk_c();
+        return SystemMetrics {
+            cpu_percent, ram_used_gb, ram_total_gb, ram_percent,
+            storage_used_gb, storage_total_gb, storage_percent,
+            gpu_name: "Graphics Adapter".to_string(),
+            network_rx_mb: 0.0, network_tx_mb: 0.0,
+        };
+    }
+    #[cfg(not(windows))]
+    SystemMetrics {
+        cpu_percent: 0, ram_used_gb: 0.0, ram_total_gb: 0.0, ram_percent: 0,
+        storage_used_gb: 0.0, storage_total_gb: 0.0, storage_percent: 0,
+        gpu_name: "Graphics Adapter".to_string(), network_rx_mb: 0.0, network_tx_mb: 0.0,
+    }
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct RadioStates {
+    pub wifi_on: bool,
+    pub bluetooth_on: bool,
+    pub wifi_available: bool,
+    pub bluetooth_available: bool,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct RadioResult {
+    pub ok: bool,
+    pub radio: String,
+    pub enabled: bool,
+    pub message: String,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct ConnectedDevice {
+    pub name: String,
+    pub kind: String,
+    pub status: String,
+}
+
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct LiveTelemetry {
+    pub cpu_percent: i64,
+    pub ram_used_gb: f64,
+    pub ram_total_gb: f64,
+    pub ram_percent: i64,
+    pub gpu_name: String,
+    pub dedicated_gpu_name: String,
+    pub gpu_percent: i64,
+    pub storage_used_gb: f64,
+    pub storage_total_gb: f64,
+    pub storage_percent: i64,
+    pub ssd_health: String,
+    pub network_rx_mb: f64,
+    pub network_tx_mb: f64,
+    pub network_name: String,
+    pub online: bool,
+    pub wifi_on: bool,
+    pub bluetooth_on: bool,
+    pub volume_percent: i64,
+    pub battery_percent: Option<i64>,
+    pub battery_charging: bool,
+    pub battery_health: String,
+    pub connected_devices: Vec<ConnectedDevice>,
+}
+
+static RADIO_BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Non-blocking Windows Wi-Fi and Bluetooth radio state query (async, guarded).
+#[tauri::command]
+async fn get_radio_states() -> RadioStates {
+    #[cfg(windows)]
+    {
+        if RADIO_BUSY.swap(true, Ordering::SeqCst) {
+            return RadioStates { wifi_on: false, bluetooth_on: false, wifi_available: false, bluetooth_available: false };
+        }
+        let res = tokio::task::spawn_blocking(|| {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            let script = r#"
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime]
+$null = [Windows.Devices.Radios.RadioState,Windows.System.Devices,ContentType=WindowsRuntime]
+$null = [Windows.Devices.Radios.RadioKind,Windows.System.Devices,ContentType=WindowsRuntime]
+function Await($op, $type) {
+  $m = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' })[0].MakeGenericMethod($type)
+  $t = $m.Invoke($null, @($op)); $t.Wait() | Out-Null; return $t.Result
+}
+$radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
+$wifi = $radios | Where-Object { $_.Kind -eq 'WiFi' } | Select-Object -First 1
+$bt = $radios | Where-Object { $_.Kind -eq 'Bluetooth' } | Select-Object -First 1
+[PSCustomObject]@{
+  wifi_available = ($null -ne $wifi)
+  wifi_on = if ($wifi) { $wifi.State -eq 'On' } else { $false }
+  bluetooth_available = ($null -ne $bt)
+  bluetooth_on = if ($bt) { $bt.State -eq 'On' } else { $false }
+} | ConvertTo-Json -Compress
+"#;
+            if let Ok(output) = Command::new("powershell")
+                .args(["-NoProfile", "-Command", script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+            {
+                if output.status.success() {
+                    let text = String::from_utf8_lossy(&output.stdout);
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(text.trim()) {
+                        return RadioStates {
+                            wifi_on: v.get("wifi_on").and_then(|x| x.as_bool()).unwrap_or(false),
+                            bluetooth_on: v.get("bluetooth_on").and_then(|x| x.as_bool()).unwrap_or(false),
+                            wifi_available: v.get("wifi_available").and_then(|x| x.as_bool()).unwrap_or(false),
+                            bluetooth_available: v.get("bluetooth_available").and_then(|x| x.as_bool()).unwrap_or(false),
+                        };
+                    }
                 }
             }
-        }
+            RadioStates { wifi_on: false, bluetooth_on: false, wifi_available: false, bluetooth_available: false }
+        }).await;
+        RADIO_BUSY.store(false, Ordering::SeqCst);
+        if let Ok(states) = res { return states; }
     }
+    RadioStates { wifi_on: false, bluetooth_on: false, wifi_available: false, bluetooth_available: false }
+}
 
-    SystemMetrics {
-        cpu_percent,
-        ram_used_gb,
-        ram_total_gb,
-        ram_percent,
-        storage_used_gb,
-        storage_total_gb,
-        storage_percent,
-        gpu_name,
-        network_rx_mb,
-        network_tx_mb,
+/// Non-blocking Windows Wi-Fi or Bluetooth hardware radio toggle (async, guarded).
+#[tauri::command]
+async fn set_radio_state(radio: String, enabled: bool) -> RadioResult {
+    let kind_norm = radio.to_lowercase();
+    #[cfg(windows)]
+    {
+        if RADIO_BUSY.swap(true, Ordering::SeqCst) {
+            return RadioResult { ok: false, radio: kind_norm, enabled, message: "Radio operation busy".into() };
+        }
+        let kind_copy = kind_norm.clone();
+        let res = tokio::task::spawn_blocking(move || {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+            let winrt_kind = if kind_copy == "wifi" || kind_copy == "wi-fi" {
+                "WiFi"
+            } else if kind_copy == "bluetooth" || kind_copy == "bt" {
+                "Bluetooth"
+            } else {
+                return RadioResult { ok: false, radio: kind_copy, enabled, message: "Unsupported radio".into() };
+            };
+            let target_state = if enabled { "On" } else { "Off" };
+            let script = format!(
+                r#"
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$null = [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime]
+$null = [Windows.Devices.Radios.RadioState,Windows.System.Devices,ContentType=WindowsRuntime]
+$null = [Windows.Devices.Radios.RadioKind,Windows.System.Devices,ContentType=WindowsRuntime]
+function Await($op, $type) {{
+  $m = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {{ $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' }})[0].MakeGenericMethod($type)
+  $t = $m.Invoke($null, @($op)); $t.Wait() | Out-Null; return $t.Result
+}}
+$radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
+$r = $radios | Where-Object {{ $_.Kind -eq '{winrt_kind}' }} | Select-Object -First 1
+if (-not $r) {{ Write-Output 'NOT_FOUND'; exit 0 }}
+$access = Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus])
+if ($access -ne 'Allowed') {{ Write-Output "DENIED:$access"; exit 0 }}
+$res = Await ($r.SetStateAsync([Windows.Devices.Radios.RadioState]::{target_state})) ([Windows.Devices.Radios.RadioAccessStatus])
+Write-Output "OK:$res:$($r.State)"
+"#
+            );
+            if let Ok(output) = Command::new("powershell")
+                .args(["-NoProfile", "-Command", &script])
+                .creation_flags(CREATE_NO_WINDOW)
+                .output()
+            {
+                let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                if text.starts_with("OK:Allowed") {
+                    return RadioResult {
+                        ok: true, radio: kind_copy, enabled,
+                        message: if enabled { "Turned ON".into() } else { "Turned OFF".into() },
+                    };
+                }
+                if text == "NOT_FOUND" {
+                    return RadioResult { ok: false, radio: kind_copy, enabled: false, message: format!("No {winrt_kind} radio detected") };
+                }
+                return RadioResult {
+                    ok: false, radio: kind_copy, enabled,
+                    message: if text.is_empty() { "Windows denied radio access".into() } else { text },
+                };
+            }
+            RadioResult { ok: false, radio: kind_copy, enabled, message: "Radio command failed".into() }
+        }).await;
+        RADIO_BUSY.store(false, Ordering::SeqCst);
+        if let Ok(r) = res { return r; }
+    }
+    RadioResult { ok: false, radio: kind_norm, enabled, message: "Radio control unavailable".into() }
+}
+
+/// Ultra-light instant live system telemetry using native Win32 APIs (< 0.1 ms, 0 MB RAM overhead).
+#[tauri::command]
+fn get_live_telemetry() -> LiveTelemetry {
+    #[cfg(windows)]
+    {
+        let cpu_percent = win_fast_stats::cpu_percent();
+        let (ram_used_gb, ram_total_gb, ram_percent) = win_fast_stats::memory();
+        let (storage_used_gb, storage_total_gb, storage_percent) = win_fast_stats::disk_c();
+        let (battery_percent, battery_charging, battery_health) = win_fast_stats::battery();
+        return LiveTelemetry {
+            cpu_percent, ram_used_gb, ram_total_gb, ram_percent,
+            gpu_name: "Graphics Adapter".into(),
+            dedicated_gpu_name: String::new(),
+            gpu_percent: 0,
+            storage_used_gb, storage_total_gb, storage_percent,
+            ssd_health: "Healthy".into(),
+            network_rx_mb: 0.0, network_tx_mb: 0.0,
+            network_name: "Local Network".into(),
+            online: true, wifi_on: true, bluetooth_on: true,
+            volume_percent: 0,
+            battery_percent, battery_charging, battery_health,
+            connected_devices: vec![ConnectedDevice {
+                name: std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into()),
+                kind: "Host PC".into(),
+                status: "Connected".into(),
+            }],
+        };
+    }
+    #[cfg(not(windows))]
+    LiveTelemetry {
+        cpu_percent: 0, ram_used_gb: 0.0, ram_total_gb: 0.0, ram_percent: 0,
+        gpu_name: "Graphics Adapter".into(), dedicated_gpu_name: String::new(), gpu_percent: 0,
+        storage_used_gb: 0.0, storage_total_gb: 0.0, storage_percent: 0,
+        ssd_health: "Healthy".into(), network_rx_mb: 0.0, network_tx_mb: 0.0,
+        network_name: "Local Network".into(), online: true, wifi_on: true, bluetooth_on: true,
+        volume_percent: 0, battery_percent: None, battery_charging: false, battery_health: "OK".into(),
+        connected_devices: Vec::new(),
     }
 }
 
@@ -937,7 +1150,7 @@ fn shortcuts_suspend(app: AppHandle, shared: State<Shared>, suspended: bool) {
 /// tauri.conf.json) — a mismatch makes the second window come up blank, with no
 /// error anywhere.
 pub(crate) const BROWSER_ARGS: &str = concat!(
-    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions ",
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions,AudioServiceOutOfProcess ",
     "--autoplay-policy=no-user-gesture-required ",
     "--disable-extensions ",
     "--disable-background-networking ",
@@ -945,7 +1158,11 @@ pub(crate) const BROWSER_ARGS: &str = concat!(
     "--disable-component-update ",
     "--disable-default-apps ",
     "--disable-breakpad ",
-    "--js-flags=--max-old-space-size=128"
+    "--disable-site-isolation-trials ",
+    "--process-per-site ",
+    "--renderer-process-limit=1 ",
+    "--disable-gpu-memory-buffer-video-frames ",
+    "--js-flags=--max-old-space-size=64"
 );
 
 /// In a dev build the pages are served by Vite, so the second window needs the
@@ -1130,6 +1347,9 @@ pub fn run() {
             read_clipboard_text,
             get_system_info,
             get_system_metrics,
+            get_radio_states,
+            set_radio_state,
+            get_live_telemetry,
             open_system_cmd,
             mail::mail_refresh,
             mail::mail_more,

@@ -1,0 +1,412 @@
+/* Pixel-accurate Day 2 / Island component styles (Figma page 8:3277 — all 47 frames). */
+
+.i2s-shell {
+  position: relative;
+  box-sizing: border-box;
+  background: #000000;
+  border: 1.5px solid #3c3c42;
+  color: #f7f7f8;
+  font-family: "Inter", system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+.i2s-expanded {
+  width: 640px;
+  border-radius: 30px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Companion avatar ────────────────────────────────────────────────────── */
+
+.i2s-companion {
+  position: relative;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.i2s-eye {
+  position: absolute;
+  background: #101012;
+}
+
+/* ── Hidden & compact bars (11:5421 & 11:5426) ───────────────────────────── */
+
+.i2s-hidden {
+  width: 184px;
+  height: 32px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+}
+
+.i2s-grab {
+  width: 56px;
+  height: 4px;
+  border-radius: 2px;
+  background: #b9b9c1;
+  margin: 0 auto;
+  transform: translateX(-12px);
+}
+
+.i2s-compact {
+  width: 288px;
+  height: 32px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 0 6px;
+}
+
+.i2s-compact-name {
+  font: 600 14px/1 "Inter", system-ui, sans-serif;
+  color: #f7f7f8;
+}
+
+.i2s-compact-status {
+  margin-left: auto;
+  font: 600 14px/1 "Inter", system-ui, sans-serif;
+  color: #ffffff;
+}
+
+/* ── Header (56px) + 1px divider ─────────────────────────────────────────── */
+
+.i2s-header {
+  height: 56px;
+  flex: 0 0 56px;
+  padding: 0 22px 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.i2s-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.i2s-section {
+  font: 600 15px/1 "Inter", system-ui, sans-serif;
+  color: #b9b9c1;
+  letter-spacing: -0.01em;
+}
+
+.i2s-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.i2s-icon-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #323238;
+  border-radius: 50%;
+  background: #171719;
+  color: #b9b9c1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.i2s-icon-btn:hover {
+  color: #f7f7f8;
+  background: #252528;
+  border-color: #46464e;
+}
+
+.i2s-divider {
+  display: none;
+}
+
+/* ── Body (subtle dark inner frame matching reference screenshot) ────────── */
+
+.i2s-body {
+  flex: 1 1 auto;
+  margin: 0 12px 12px;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: #0d0d10;
+  border: 1px solid #26262b;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-height: 0;
+}
+
+.i2s-shell[data-state-id="error"] .i2s-title,
+.i2s-shell[data-state-id="rate"] .i2s-title {
+  color: #ff8b94;
+}
+
+.i2s-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.i2s-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.i2s-title {
+  font: 600 21px/1.2 "Inter", system-ui, sans-serif;
+  color: #f7f7f8;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.i2s-display {
+  font: 700 36px/1.05 "Inter", system-ui, sans-serif;
+  color: #f7f7f8;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.i2s-subtitle {
+  font: 500 15px/1.25 "Inter", system-ui, sans-serif;
+  color: #b9b9c1;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.i2s-command {
+  font: 600 16px/1.2 "Inter", system-ui, sans-serif;
+  color: #ffffff;
+  margin-top: 2px;
+}
+
+.i2s-meta {
+  font: 500 13.5px/1.2 "Inter", system-ui, sans-serif;
+  color: #9e9ea8;
+  margin-top: 2px;
+}
+
+/* ── Buttons (48px tall, 14px radius) ────────────────────────────────────── */
+
+.i2s-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+
+.i2s-btn {
+  height: 48px;
+  min-width: 146px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  font: 600 15px/1 "Inter", system-ui, sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.14s ease, transform 0.08s ease-out;
+}
+
+.i2s-btn:hover {
+  opacity: 0.92;
+}
+
+.i2s-btn:active {
+  transform: scale(0.97);
+}
+
+.i2s-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+.i2s-btn-primary {
+  background: #ffffff;
+  color: #09090a;
+}
+
+.i2s-btn-neutral {
+  background: #303034;
+  color: #f7f7f8;
+}
+
+.i2s-btn-deny {
+  background: #3a3537;
+  color: #ffc0be;
+  min-width: 114px;
+}
+
+.i2s-btn-accent {
+  background: #ff994e;
+  color: #09090a;
+}
+
+.i2s-btn-danger {
+  background: #ffadae;
+  color: #09090a;
+}
+
+/* ── Input (Prompt & Launch) ─────────────────────────────────────────────── */
+
+.i2s-kind-input {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+}
+
+.i2s-input-wrap {
+  flex: 1 1 auto;
+  height: 80px;
+  border-radius: 16px;
+  background: #252528;
+  padding: 11px 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.i2s-input-label {
+  font: 600 14px/1 "Inter", system-ui, sans-serif;
+  color: #ffffff;
+}
+
+.i2s-input {
+  border: 0;
+  background: transparent;
+  color: #f7f7f8;
+  font: 500 16px/1.2 "Inter", system-ui, sans-serif;
+  outline: none;
+  padding: 0;
+}
+
+.i2s-input::placeholder {
+  color: #b9b9c1;
+}
+
+/* ── Progress bar (6px, radius 3px) ──────────────────────────────────────── */
+
+.i2s-progress-track {
+  width: 414px;
+  max-width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: #303034;
+  overflow: hidden;
+}
+
+.i2s-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: #ffffff;
+  transition: width 0.25s ease;
+}
+
+/* ── Focus ring (62×62) ──────────────────────────────────────────────────── */
+
+.i2s-ring {
+  flex: 0 0 62px;
+  margin-right: 12px;
+}
+
+/* ── Media artwork tile (82×82) ──────────────────────────────────────────── */
+
+.i2s-artwork {
+  width: 82px;
+  height: 82px;
+  border-radius: 16px;
+  background: #252528;
+  flex: 0 0 82px;
+  display: grid;
+  place-items: center;
+}
+
+.i2s-art-bars {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.i2s-art-bars span {
+  width: 4px;
+  border-radius: 2px;
+  background: #b9b9c1;
+}
+
+/* ── Voice / dictation waveform ──────────────────────────────────────────── */
+
+.i2s-waveform {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  flex: 0 0 auto;
+}
+
+.i2s-wave-bar {
+  width: 3px;
+  border-radius: 1.5px;
+  background: #ff994e;
+}
+
+.i2s-art-bars span {
+  width: 4px;
+  border-radius: 2px;
+  background: #ff994e;
+}
+
+/* Orange ON toggles inside 16 / settings matching reference screenshot */
+.i2s-shell .switch.on {
+  background: #ff994e !important;
+}
+
+.i2s-shell .switch.on::after {
+  background: #09090a !important;
+}
+
+/* ── Extra lines (WhatsNew) ──────────────────────────────────────────────── */
+
+.i2s-extra-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.i2s-extra-line {
+  font: 500 15px/1.25 "Inter", system-ui, sans-serif;
+  color: #f7f7f8;
+}
+
+/* ── Settings toggle list (16 / settings) ────────────────────────────────── */
+
+.i2s-toggle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 2px;
+}
+
+.i2s-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.i2s-toggle-label {
+  font: 500 15px/1 "Inter", system-ui, sans-serif;
+  color: #f7f7f8;
+}

@@ -70,6 +70,51 @@ export interface SystemMetrics {
   network_tx_mb: number;
 }
 
+export interface RadioStates {
+  wifi_on: boolean;
+  bluetooth_on: boolean;
+  wifi_available: boolean;
+  bluetooth_available: boolean;
+}
+
+export interface RadioResult {
+  ok: boolean;
+  radio: string;
+  enabled: boolean;
+  message: string;
+}
+
+export interface ConnectedDevice {
+  name: string;
+  kind: string;
+  status: string;
+}
+
+export interface LiveTelemetry {
+  cpu_percent: number;
+  ram_used_gb: number;
+  ram_total_gb: number;
+  ram_percent: number;
+  gpu_name: string;
+  dedicated_gpu_name: string;
+  gpu_percent: number;
+  storage_used_gb: number;
+  storage_total_gb: number;
+  storage_percent: number;
+  ssd_health: string;
+  network_rx_mb: number;
+  network_tx_mb: number;
+  network_name: string;
+  online: boolean;
+  wifi_on: boolean;
+  bluetooth_on: boolean;
+  volume_percent: number;
+  battery_percent: number | null;
+  battery_charging: boolean;
+  battery_health: string;
+  connected_devices: ConnectedDevice[];
+}
+
 /** The relay switch and address. The access key is write-only: only whether one is stored comes back. */
 export interface PhoneRelayStatus {
   enabled: boolean;
@@ -241,6 +286,16 @@ export const Bridge = {
 
   /** Get real operating system telemetry (CPU, RAM, Storage, GPU, Network). */
   getSystemMetrics: () => call<SystemMetrics>("get_system_metrics"),
+
+  /** Get real Windows Wi-Fi and Bluetooth radio states. */
+  getRadioStates: () => call<RadioStates>("get_radio_states"),
+
+  /** Turn actual Windows Wi-Fi or Bluetooth hardware radio ON or OFF. */
+  setRadioState: (radio: "wifi" | "bluetooth", enabled: boolean) =>
+    call<RadioResult>("set_radio_state", { radio, enabled }),
+
+  /** Accurate live system telemetry for Statistics & Device Health monitoring. */
+  getLiveTelemetry: () => call<LiveTelemetry>("get_live_telemetry"),
 
   /** Open native Windows command prompt (cmd.exe). */
   openSystemCmd: () => call<boolean>("open_system_cmd"),

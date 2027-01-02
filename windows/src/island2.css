@@ -1,0 +1,1202 @@
+/* Day 2 / Island — Figma design system implementation (node 8:3277 & 8:3278).
+   Replaces the legacy macOS-style island chrome with the OLED black rounded
+   shell, 56px companion header, 1px #36363b divider, 48px rounded buttons,
+   Inter type scale, and unified dark surfaces. */
+
+:root {
+  /* Day 2 color roles (Design system 8:3278) */
+  --i2-canvas: #000000;
+  --i2-island: #000000;
+  --i2-island-border: #37373a;
+  --i2-divider: #36363b;
+  --i2-surface: #171719;
+  --i2-raised: #252528;
+  --i2-dark-panel: #101012;
+  --i2-ink: #f7f7f8;
+  --i2-secondary: #b9b9c1;
+  --i2-action: #ffffff;
+  --i2-on-action: #09090a;
+  --i2-neutral: #303034;
+  --i2-companion: #ff994e;
+  --i2-companion-soft: #ffbb80;
+  --i2-danger: #ffadae;
+  --i2-deny-bg: #3a3537;
+  --i2-deny-fg: #ffc0be;
+  --i2-switch-off: #666670;
+
+  /* Map legacy CSS variables onto Day 2 roles so every view inherits them */
+  --font: "Inter", system-ui, "Segoe UI Variable Text", "Segoe UI", "Segoe UI Emoji",
+    "Nirmala UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans", sans-serif;
+  --ink: var(--i2-ink);
+  --ink-2: var(--i2-ink);
+  --dim: var(--i2-secondary);
+  --dim-2: var(--i2-secondary);
+  --dim-3: #8a8a93;
+  --dim-4: #72727a;
+  --dim-5: #56565d;
+  --card: transparent;
+  --card-flat: var(--i2-surface);
+  --tab-on: var(--i2-raised);
+  --hairline: var(--i2-divider);
+  --red: var(--i2-danger);
+  --red-text: var(--i2-deny-fg);
+  --amber: var(--i2-companion);
+}
+
+/* ── Island shell ────────────────────────────────────────────────────────── */
+
+#island {
+  background: var(--i2-island);
+  border: 1.5px solid #3c3c42;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
+  overflow: visible;
+}
+
+/* Compact bar & closed indicator */
+#island-clock {
+  left: 41px;
+  right: 16px;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--i2-ink);
+  letter-spacing: -0.01em;
+}
+
+#island-closed {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--i2-ink);
+  gap: 8px;
+  padding: 0 16px 0 38px;
+}
+
+#bot-glow {
+  display: none !important;
+}
+
+/* ── Content shell (expanded) ────────────────────────────────────────────── */
+
+#content {
+  padding: 0 22px 16px;
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+}
+
+/* ── Day 2 / Island header (56px tall + 1px #36363b divider) ─────────────── */
+
+#header.i2-header {
+  position: relative;
+  height: 52px;
+  flex: 0 0 52px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 0;
+  background: transparent;
+}
+
+.header-nav.i2-header-nav {
+  padding-left: 42px; /* clears 30px live Day canvas at left: 20px + 12px gap */
+  gap: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.header-actions.i2-header-actions {
+  margin-left: auto;
+  padding-right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.i2-icon-btn {
+  border: 1px solid #323238;
+  background: #171719;
+  color: var(--i2-secondary);
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.i2-icon-btn:hover {
+  color: var(--i2-ink);
+  background: var(--i2-raised);
+  border-color: #46464e;
+}
+
+.i2-icon-btn.on {
+  color: #09090a;
+  background: #ffffff;
+  border-color: #ffffff;
+}
+
+/* ── Views area (subtle dark inner frame matching approved preview) ──────── */
+
+#views {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  background: #0d0d10;
+  border: 1px solid #26262b;
+  overflow: hidden;
+}
+
+.view {
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* Flatten overview inner cards to match exact Figma 8:3277 single-surface look */
+.overview {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 100%;
+  padding: 0;
+}
+
+.overview > .card {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+}
+
+.overview > .card:first-child {
+  flex: 1.5 1 0;
+  min-width: 0;
+}
+
+.overview > .card:last-child {
+  flex: 1 1 0;
+  min-width: 0;
+  border-left: 1px solid var(--i2-divider) !important;
+  padding-left: 18px !important;
+}
+
+/* Strip nested double-card boxes inside single-card views */
+.card {
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.card.wash::after {
+  display: none;
+}
+
+/* Make the left-side inner card stack span cleanly across the Day 2 body */
+.stack {
+  padding: 0 !important;
+  gap: 6px;
+}
+
+.who-row,
+.who {
+  color: var(--i2-secondary);
+  font: 500 14px/1.3 var(--font);
+}
+
+.who-row .n {
+  color: var(--i2-ink);
+  font-weight: 600;
+}
+
+/* Primary titles inside cards */
+.card h2,
+.card h3,
+.card .title,
+.card-title,
+.empty-title,
+.approval-title,
+.question-title,
+.error-title,
+.finished-title,
+.recap-title,
+.update-title,
+.whatsnew-title {
+  color: var(--i2-ink) !important;
+  font-family: var(--font) !important;
+  font-size: 21px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  letter-spacing: -0.02em;
+}
+
+/* Secondary descriptions inside cards */
+.card p,
+.card .sub,
+.card .subtitle,
+.card .detail,
+.empty-sub,
+.approval-sub,
+.question-sub,
+.error-sub,
+.finished-sub,
+.recap-sub,
+.update-sub {
+  color: var(--i2-secondary) !important;
+  font-family: var(--font) !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+}
+
+/* ── Day 2 Buttons (48px tall, 14px radius, Inter 600 15px) ──────────────── */
+
+.btn {
+  height: 44px;
+  min-width: 112px;
+  padding: 0 20px;
+  border-radius: 14px;
+  border: 0;
+  font: 600 15px/1 var(--font);
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 0.08s ease-out, opacity 0.14s ease, background 0.14s ease;
+}
+
+.btn:hover {
+  opacity: 0.92;
+}
+
+.btn:active {
+  transform: scale(0.96);
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--i2-action);
+  outline-offset: 2px;
+}
+
+.btn.primary {
+  background: var(--i2-action);
+  color: var(--i2-on-action);
+}
+
+.btn.secondary {
+  background: var(--i2-neutral);
+  color: var(--i2-ink);
+}
+
+.btn.secondary:hover {
+  background: #3d3d43;
+}
+
+.btn.danger,
+.approval .btn.secondary:first-of-type {
+  background: var(--i2-deny-bg);
+  color: var(--i2-deny-fg);
+}
+
+.btn.accent,
+.question .btn.primary,
+.settings-view .btn.primary,
+.wardrobe .btn.primary,
+.update .btn.primary,
+.update-card .btn.primary {
+  background: #ff994e !important;
+  color: #101012 !important;
+  font-weight: 700 !important;
+  border-radius: 12px !important;
+  padding: 8px 16px !important;
+  border: 0 !important;
+}
+
+.update-card .btn.primary:hover {
+  background: #ffaa6b !important;
+}
+
+.update-card .stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.update-card .title,
+.whatsnew-card .title {
+  color: #f7f7f8 !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+}
+
+.update-card .update-line {
+  color: #a0a0aa !important;
+}
+
+.whatsnew-card .whatsnew-items {
+  border-top: 1px solid #26262b;
+  padding-top: 8px;
+  margin-top: 2px;
+}
+
+.whatsnew-card .btn.primary {
+  background: #ffffff !important;
+  color: #09090a !important;
+  font-weight: 700 !important;
+  border-radius: 12px !important;
+  padding: 8px 18px !important;
+  border: 0 !important;
+}
+
+.whatsnew-card .btn.primary:hover {
+  background: #ececef !important;
+}
+
+.error .btn.primary {
+  background: var(--i2-danger);
+  color: var(--i2-on-action);
+}
+
+/* ── Live Custom Pills Strip & Low RAM optimizations ─────────────────────── */
+
+.island-custom-pills-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.island-custom-pills-strip::-webkit-scrollbar {
+  display: none;
+}
+
+body.low-ram *,
+body.low-ram *::before,
+body.low-ram *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition-duration: 0.08s !important;
+}
+
+/* Keyboard hints blend subtly inside Day 2 buttons */
+.btn .kbd {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.5;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+/* ── Chat / Prompt redesign (fixes double-bordered input & stale left gap) ─ */
+
+.chat-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.chat-card::after {
+  display: none !important;
+}
+
+.chat-body {
+  padding: 2px 0 0 !important;
+  gap: 8px !important;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.model-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.mail-toggle,
+.model-btn {
+  height: 28px !important;
+  padding: 0 11px !important;
+  border-radius: 999px !important;
+  background: #171719 !important;
+  border: 1px solid #2f2f35 !important;
+  color: #c8c8d0 !important;
+  font: 600 12px/1 var(--font) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  cursor: pointer !important;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+}
+
+.mail-toggle:hover,
+.model-btn:hover {
+  background: #222226 !important;
+  border-color: #46464e !important;
+  color: #f7f7f8 !important;
+}
+
+.mail-toggle.on {
+  background: #2a2118 !important;
+  border-color: #ff994e !important;
+  color: #ffbb80 !important;
+}
+
+.chat-bar {
+  height: 34px !important;
+  min-height: 34px !important;
+  width: 100% !important;
+  padding: 2px 3px 2px 13px !important;
+  border-radius: 999px !important;
+  background: #171719 !important;
+  border: 1px solid #323238 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  transition: border-color 0.15s ease, background 0.15s ease !important;
+}
+
+.chat-bar:focus-within {
+  background: #1b1b1f !important;
+  border-color: #52525c !important;
+}
+
+.chat-bar .chat-input,
+.chat-bar input[type="text"],
+.chat-bar .chat-input:focus,
+.chat-bar input[type="text"]:focus {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #f7f7f8 !important;
+  font: 500 13px/1.2 var(--font) !important;
+  outline: none !important;
+}
+
+.chat-bar .chat-input::placeholder {
+  color: #9696a0 !important;
+}
+
+.send-btn {
+  width: 28px !important;
+  height: 28px !important;
+  flex: 0 0 28px !important;
+  border-radius: 50% !important;
+  border: 0 !important;
+  background: #ff994e !important;
+  color: #09090a !important;
+  display: grid !important;
+  place-items: center !important;
+  cursor: pointer !important;
+  transition: opacity 0.14s ease, transform 0.08s ease-out !important;
+}
+
+.send-btn:hover {
+  opacity: 0.92 !important;
+}
+
+.send-btn:active {
+  transform: scale(0.94) !important;
+}
+
+.send-btn svg {
+  width: 13px !important;
+  height: 13px !important;
+  stroke: #09090a !important;
+  stroke-width: 2.2 !important;
+}
+
+/* ── 3-step Ask Day · Mail Draft · Mail Review panels ────────────────────── */
+
+.mail-compose {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  height: auto !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.mail-compose.open {
+  display: flex !important;
+}
+
+.mail-draft-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.mail-draft-title {
+  font: 600 15px/1.2 var(--font);
+  color: #f7f7f8;
+  margin-bottom: 2px;
+}
+
+.mail-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #202024;
+  border: 1px solid #2f2f35;
+}
+
+.mail-draft-label {
+  width: 52px;
+  flex: 0 0 52px;
+  font: 600 11px/1 var(--font);
+  color: #8e8e98;
+}
+
+.mail-compose-input,
+.mail-compose-textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  color: #f7f7f8 !important;
+  font: 500 12.5px/1.3 var(--font) !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  resize: none !important;
+}
+
+.mail-review-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: 500 12.5px/1.3 var(--font);
+  color: #f7f7f8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mail-review-body {
+  white-space: pre-wrap;
+  max-height: 44px;
+  overflow-y: auto;
+}
+
+.mail-draft-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.mail-btn-cancel {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #323238;
+  background: #171719;
+  color: #f7f7f8;
+  font: 600 12px/1 var(--font);
+  cursor: pointer;
+}
+
+.mail-btn-primary {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 0;
+  background: #ff994e;
+  color: #09090a;
+  font: 600 12px/1 var(--font);
+  cursor: pointer;
+}
+
+.chip-row,
+.picker {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+/* Clickable Wi-Fi / Bluetooth icon buttons in System Access */
+.conn-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid #323238;
+  border-radius: 7px;
+  background: #171719;
+  color: #c8c8d0;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  flex: 0 0 24px;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.conn-icon-btn:hover {
+  border-color: #ff994e;
+  color: #ff994e;
+  background: #222226;
+}
+
+.conn-status {
+  font: 600 10.5px/1 var(--font);
+  color: #8e8e98;
+}
+
+.conn-status.on {
+  color: #ff994e;
+}
+
+/* ── Inputs (non-chat standalone fields) ─────────────────────────────────── */
+
+textarea,
+.prompt-box,
+.launch-input {
+  background: var(--i2-raised) !important;
+  border: 1px solid transparent !important;
+  border-radius: 16px !important;
+  color: var(--i2-ink) !important;
+  font-family: var(--font) !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+textarea::placeholder,
+input[type="text"]::placeholder {
+  color: var(--i2-secondary) !important;
+  opacity: 0.85;
+}
+
+textarea:focus,
+input[type="text"]:focus {
+  border-color: var(--i2-island-border) !important;
+  outline: none !important;
+}
+
+/* ── Progress bars (Uploading, Plan usage, System) ───────────────────────── */
+
+.progress-track,
+.upload-bar,
+.plan-bar,
+.usage-bar {
+  height: 6px !important;
+  border-radius: 3px !important;
+  background: var(--i2-neutral) !important;
+  overflow: hidden;
+}
+
+.progress-fill,
+.upload-bar-fill,
+.plan-bar-fill,
+.usage-bar-fill {
+  height: 100% !important;
+  border-radius: 3px !important;
+  background: var(--i2-action) !important;
+}
+
+/* ── Switches (Day 2 / Design system 12:84 & 12:88 — 46×26px pill) ───────── */
+
+.switch,
+button.switch,
+.toggle,
+button.toggle {
+  position: relative !important;
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  width: 46px !important;
+  min-width: 46px !important;
+  max-width: 46px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  flex: 0 0 46px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+  border: 0 !important;
+  background: var(--i2-switch-off) !important;
+  cursor: pointer !important;
+  outline: none;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+  transition: background 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease !important;
+}
+
+.switch:hover:not(:disabled),
+.toggle:hover:not(:disabled) {
+  background: #767682 !important;
+}
+
+/* Green ON toggles everywhere inside the Island */
+.switch.on,
+button.switch.on,
+.toggle.on,
+button.toggle.on,
+input:checked + .switch,
+input:checked + .toggle {
+  background: #22c55e !important;
+  box-shadow: none !important;
+}
+
+.switch.on:hover:not(:disabled),
+.toggle.on:hover:not(:disabled) {
+  background: #16a34a !important;
+}
+
+.switch.on::after,
+button.switch.on::after,
+.toggle.on::after,
+button.toggle.on::after,
+input:checked + .switch::after,
+input:checked + .toggle::after {
+  background: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3) !important;
+  transform: translateX(20px) !important;
+}
+
+/* Dark theme = dark charcoal grey (#1c1c20), AMOLED = pure black (#000000) */
+:root[data-theme="dark"] #island,
+body[data-theme="dark"] #island,
+#island.theme-dark {
+  background: #1c1c20 !important;
+}
+
+:root[data-theme="dark"] #views,
+body[data-theme="dark"] #views {
+  background: #242429 !important;
+  border-color: #36363e !important;
+}
+
+:root[data-theme="amoled"] #island,
+body[data-theme="amoled"] #island,
+#island.theme-amoled {
+  background: #000000 !important;
+}
+
+/* Fix single clean border inside Mail To: strip */
+.mail-compose .mail-compose-input,
+.mail-compose .mail-compose-input:focus,
+.mail-compose .mail-compose-input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+/* Redesigned System Monitoring cards */
+.system-monitor-dual {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+  margin-top: 6px !important;
+}
+
+.system-monitor-side {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+.system-monitor-card {
+  padding: 7px 10px !important;
+  border-radius: 10px !important;
+  background: #171719 !important;
+  border: 1px solid #2b2b30 !important;
+}
+
+.system-monitor-title {
+  font: 600 10.5px/1.2 var(--font) !important;
+  color: #b9b9c1 !important;
+  display: flex !important;
+  justify-content: space-between !important;
+  margin-bottom: 4px !important;
+}
+
+.system-monitor-val {
+  font: 600 10.5px/1.2 var(--font) !important;
+  font-variant-numeric: tabular-nums !important;
+  color: #f7f7f8 !important;
+}
+
+.metric-bar-bg {
+  height: 4px !important;
+  border-radius: 2px !important;
+  background: #2b2b30 !important;
+  overflow: hidden !important;
+}
+
+.metric-bar-fill {
+  height: 100% !important;
+  border-radius: 2px !important;
+  background: #22c55e !important;
+}
+
+/* Keep mini-settings switches compact 34×20 with green ON */
+.mini-toggle-item .switch.on::after,
+.mini-row .switch.on::after,
+.mini-settings .switch.on::after,
+#views .switch.on::after {
+  background: #ffffff !important;
+  transform: translateX(14px) !important;
+}
+
+.switch::after,
+button.switch::after,
+.toggle::after,
+button.toggle::after,
+.switch-thumb {
+  content: "" !important;
+  position: absolute !important;
+  top: 3px !important;
+  left: 3px !important;
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 999px !important;
+  background: var(--i2-action) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.38) !important;
+  transform: translateX(0) !important;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, width 0.14s ease !important;
+}
+
+.switch.on::after,
+button.switch.on::after,
+.toggle.on::after,
+button.toggle.on::after,
+input:checked + .switch::after,
+input:checked + .toggle::after {
+  background: var(--i2-on-action) !important;
+  box-shadow: none !important;
+  transform: translateX(20px) !important;
+}
+
+.switch:active:not(:disabled)::after,
+.toggle:active:not(:disabled)::after {
+  width: 23px !important;
+}
+
+.switch.on:active:not(:disabled)::after,
+.toggle.on:active:not(:disabled)::after {
+  transform: translateX(17px) !important;
+}
+
+.switch:disabled,
+.toggle:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+}
+
+/* ── Mini settings compact layout (small letters, small 34×20 toggles) ──── */
+
+.mini-settings-sidebar {
+  padding: 6px 10px 6px 4px !important;
+  gap: 2px !important;
+}
+
+.mini-sidebar-header {
+  font: 600 12px/1.2 var(--font) !important;
+  color: var(--i2-secondary) !important;
+  padding: 4px 8px 6px !important;
+}
+
+.mini-sidebar-tab {
+  font: 500 11.5px/1.2 var(--font) !important;
+  padding: 6px 8px !important;
+  border-radius: 8px !important;
+  gap: 7px !important;
+}
+
+.mini-sidebar-tab svg {
+  width: 13px !important;
+  height: 13px !important;
+}
+
+.mini-sidebar-ctrl {
+  font: 600 11px/1.2 var(--font) !important;
+  color: var(--i2-secondary) !important;
+  padding: 6px 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+}
+
+.mini-sidebar-ctrl:hover {
+  color: var(--i2-ink) !important;
+}
+
+.mini-settings-main,
+.mini-content {
+  padding: 6px 4px 6px 12px !important;
+}
+
+.mini-section-title,
+.mini-settings-body h4 {
+  font: 600 10px/1.2 var(--font) !important;
+  letter-spacing: 0.06em !important;
+  color: var(--i2-secondary) !important;
+  margin-bottom: 6px !important;
+}
+
+.mini-toggle-grid {
+  gap: 6px !important;
+  margin-bottom: 6px !important;
+}
+
+.mini-toggle-item {
+  padding: 5px 8px !important;
+  border-radius: 9px !important;
+  background: var(--i2-surface) !important;
+  border: 1px solid var(--i2-divider) !important;
+  color: var(--i2-ink) !important;
+  font: 500 11.5px/1.1 var(--font) !important;
+  gap: 6px !important;
+}
+
+.mini-row {
+  padding: 3px 0 !important;
+  margin-bottom: 4px !important;
+  color: var(--i2-ink) !important;
+  font: 500 11.5px/1.15 var(--font) !important;
+}
+
+/* Compact 34×20 toggles inside mini settings (matches smaller layout) */
+.mini-toggle-item .switch,
+.mini-row .switch,
+.mini-settings .switch,
+#views .switch {
+  width: 34px !important;
+  min-width: 34px !important;
+  max-width: 34px !important;
+  height: 20px !important;
+  min-height: 20px !important;
+  flex: 0 0 34px !important;
+}
+
+.mini-toggle-item .switch::after,
+.mini-row .switch::after,
+.mini-settings .switch::after,
+#views .switch::after {
+  width: 14px !important;
+  height: 14px !important;
+  top: 3px !important;
+  left: 3px !important;
+}
+
+.mini-toggle-item .switch.on::after,
+.mini-row .switch.on::after,
+.mini-settings .switch.on::after,
+#views .switch.on::after {
+  transform: translateX(14px) !important;
+}
+
+.mini-toggle-item .switch:active:not(:disabled)::after,
+.mini-row .switch:active:not(:disabled)::after,
+#views .switch:active:not(:disabled)::after {
+  width: 17px !important;
+}
+
+.mini-toggle-item .switch.on:active:not(:disabled)::after,
+.mini-row .switch.on:active:not(:disabled)::after,
+#views .switch.on:active:not(:disabled)::after {
+  transform: translateX(11px) !important;
+}
+
+.mini-row .switch,
+.mini-row > .switch:last-child,
+.mini-toggle-item .switch {
+  margin-left: auto !important;
+}
+
+/* ── Agent pills in overview ─────────────────────────────────────────────── */
+
+.pill,
+.agent-pill {
+  border-radius: 12px !important;
+  background: var(--i2-surface) !important;
+  border: 1px solid var(--i2-divider) !important;
+  color: var(--i2-ink) !important;
+  font-family: var(--font) !important;
+}
+
+.pill.on,
+.agent-pill.on {
+  background: var(--i2-raised) !important;
+  border-color: var(--i2-island-border) !important;
+}
+
+/* ── Countdown line ──────────────────────────────────────────────────────── */
+
+#countdown {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.28);
+  bottom: 4px;
+}
+
+/* ── Device Alerts (Wi-Fi / Bluetooth) occupy the FULL Island pill cleanly ── */
+
+.island-device-alert-pill,
+.island-device-alert-pill.visible {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  transform: none !important;
+  padding: 0 20px !important;
+  border-radius: inherit !important;
+  background: #000000 !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  z-index: 60 !important;
+}
+
+.island-device-alert-pill:not(.visible) {
+  display: none !important;
+}
+
+.device-radar-icon {
+  width: 20px !important;
+  height: 20px !important;
+  flex: 0 0 20px !important;
+}
+
+.device-radar-icon .radar-ring {
+  display: none !important;
+}
+
+.device-radar-icon .radar-center {
+  width: 20px !important;
+  height: 20px !important;
+  background: #1d1d22 !important;
+}
+
+.device-radar-icon svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+.device-alert-text {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+}
+
+.device-alert-title {
+  font: 600 12px/1 var(--font) !important;
+  color: #f7f7f8 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.device-alert-sub {
+  font: 500 11px/1 var(--font) !important;
+  color: #9e9ea8 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.device-success-badge {
+  width: 18px !important;
+  height: 18px !important;
+  flex: 0 0 18px !important;
+  margin-left: auto !important;
+}
+
+.island-notif-overlay,
+.island-clipboard-overlay {
+  max-width: calc(100% - 16px) !important;
+  max-height: calc(100% - 8px) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+/* ── Offline pill (subtle, matches Day 2) ────────────────────────────────── */
+
+.header-offline-pill {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--i2-raised);
+  border: 1px solid var(--i2-divider);
+  color: var(--i2-secondary);
+  font: 600 11px/1 var(--font);
+  display: none;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ── Accessibility & motion hygiene (ui-ux-pro-max) ──────────────────────── */
+
+.i2-icon-btn:focus-visible,
+.i2-header-brand:focus-visible,
+.pill:focus-visible,
+.agent-pill:focus-visible,
+.switch:focus-visible,
+.toggle:focus-visible {
+  outline: 2px solid var(--i2-action);
+  outline-offset: 2px;
+}
+
+#island-clock,
+.metric-value,
+.timer-display,
+.clock-display {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #island,
+  .view,
+  .btn,
+  .switch,
+  .toggle,
+  .i2-icon-btn {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -39,19 +39,29 @@ import androidx.compose.ui.unit.dp
 import com.Day.android.core.Spacing
 import kotlin.math.roundToInt
 
-private val TRACK_W = 52.dp
-private val TRACK_H = 30.dp
-private val KNOB = 22.dp
+private val TRACK_W = 46.dp
+private val TRACK_H = 26.dp
+private val KNOB = 20.dp
 
 /**
- * The on/off switch: a 52 x 30 pill with a white knob that springs across, green when on. The hit area
- * is 48 dp high. It is a real toggle for TalkBack (role Switch, with its state), unlike a plain box.
+ * Day 2 on/off switch (Figma 12:84 & 12:88): a 46 x 26 pill — white track with dark knob when on,
+ * #666670 track with white knob when off. Touch target remains 48 dp high for TalkBack/accessibility.
  */
 @Composable
 fun DaySwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, label: String? = null, enabled: Boolean = true) {
     val t = tokens()
     val reduced = reducedMotion()
-    val knobX by animateDpAsState(if (checked) 22.dp else 0.dp, if (reduced) snap() else spring(dampingRatio = 0.72f, stiffness = 400f), label = "knob")
+    val knobX by animateDpAsState(if (checked) 20.dp else 0.dp, if (reduced) snap() else spring(dampingRatio = 0.72f, stiffness = 420f), label = "knob")
+    val trackColor = if (checked) {
+        if (t.isDark) Color.White else Color(t.primaryButton)
+    } else {
+        if (t.isDark) Color(0xFF666670) else t.panel2.c()
+    }
+    val knobColor = if (checked) {
+        if (t.isDark) Color(0xFF09090A) else Color.White
+    } else {
+        Color.White
+    }
     Box(
         modifier.alpha(if (enabled) 1f else 0.4f).sizeIn(minWidth = TRACK_W, minHeight = Spacing.MIN_TOUCH.dp)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
@@ -60,10 +70,10 @@ fun DaySwitch(checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier 
     ) {
         Box(
             Modifier.size(TRACK_W, TRACK_H).clip(CircleShape)
-                .background(if (checked) t.online.c() else t.panel2.c())
-                .border(1.dp, if (checked) Color.Transparent else t.line.c(), CircleShape),
+                .background(trackColor)
+                .border(1.dp, if (checked) Color.Transparent else Color.White.copy(alpha = 0.08f), CircleShape),
         ) {
-            Box(Modifier.offset(x = 3.dp + knobX, y = 3.dp).size(KNOB).clip(CircleShape).background(if (checked || t.isDark) Color.White else Color(t.textDim)))
+            Box(Modifier.offset(x = 3.dp + knobX, y = 3.dp).size(KNOB).clip(CircleShape).background(knobColor))
         }
     }
 }

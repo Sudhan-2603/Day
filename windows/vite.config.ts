@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import { existsSync, mkdirSync, readdirSync, copyFileSync, createReadStream } from "node:fs";
 import { resolve, join, extname } from "node:path";
+import { ALL_HTML_PAGES, APP_HTML_PAGES, renderHtmlPage } from "./src/html-pages";
 
 // ───────────────────────────────────────────────────────────────────────────────
 // THE one and only place the shared sound folder is declared.
@@ -42,8 +43,52 @@ function sharedSounds(): Plugin {
   };
 }
 
+/**
+ * Serves and builds all HTML entry points directly from src/html-pages.ts so
+ * no standalone .html source files need to live in windows/ or windows/dev/.
+ */
+function virtualHtmlPages(): Plugin {
+  const byPath = new Map(ALL_HTML_PAGES.map((page) => [page.path, page]));
+  const byResolvedPath = new Map(
+    APP_HTML_PAGES.map((page) => [resolve(__dirname, page.path), page]),
+  );
+
+  return {
+    name: "Day-virtual-html-pages",
+    resolveId(id) {
+      const normalized = resolve(id);
+      if (byResolvedPath.has(normalized)) return normalized;
+      const page = byPath.get(id.replace(/^\/+/, ""));
+      if (page) return resolve(__dirname, page.path);
+      return null;
+    },
+    load(id) {
+      const page = byResolvedPath.get(resolve(id));
+      if (!page) return null;
+      return renderHtmlPage(page);
+    },
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        if (req.method !== "GET" && req.method !== "HEAD") return next();
+        const url = req.url?.split("?")[0] ?? "";
+        const rel = url === "/" ? "index.html" : url.replace(/^\/+/, "");
+        const page = byPath.get(rel);
+        if (!page) return next();
+        try {
+          const html = await server.transformIndexHtml(req.url ?? `/${rel}`, renderHtmlPage(page));
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          res.end(html);
+        } catch (err) {
+          next(err);
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [sharedSounds()],
+  plugins: [virtualHtmlPages(), sharedSounds()],
   clearScreen: false,
   server: {
     port: 1420,
@@ -60,12 +105,9 @@ export default defineConfig({
     sourcemap: false,
     emptyOutDir: true,
     rollupOptions: {
-      input: {
-        island: resolve(__dirname, "index.html"),
-        settings: resolve(__dirname, "settings.html"),
-        Day: resolve(__dirname, "Day.html"),
-        pill: resolve(__dirname, "pill.html"),
-      },
+      input: Object.fromEntries(
+        APP_HTML_PAGES.map((page) => [page.entryName!, resolve(__dirname, page.path)]),
+      ),
       output: {
         // The interface's strings in every language (src/i18n/*.json) make a
         // chunk of their own, kept apart from the code that changes more often.

@@ -209,7 +209,7 @@ export function handleOfflineQuery(rawQuery: string): OfflineResult {
   if (/(who are you|what are you|what is Day)/i.test(lower)) {
     return {
       handled: true,
-      reply: "✨ **Day — Personal Intelligence**\n\n"
+      reply: "**Day — Personal Intelligence**\n\n"
         + "I am your native desktop Dynamic Island assistant designed to work **100% locally** on your system.\n\n"
         + "- **Privacy**: No data leaves your machine.\n"
         + "- **System Access**: Clipboard monitoring, media tracker, notifications, and device connection alerts.\n"
@@ -402,7 +402,7 @@ export function handleOfflineQuery(rawQuery: string): OfflineResult {
   // ── 9. Offline Fallback for general queries ────────────────────────────────
   return {
     handled: false,
-    reply: "⚡ **Offline Assistant**\n\n"
+    reply: "**Offline Assistant**\n\n"
       + "I'm operating in **Local Offline Mode**.\n\n"
       + "I can help with local tasks directly:\n"
       + "• Type `time` or `date` for current system time\n"
@@ -411,7 +411,7 @@ export function handleOfflineQuery(rawQuery: string): OfflineResult {
       + "• Type `note: Your text here` to save offline notes\n"
       + "• Type `clipboard` to inspect copied text\n"
       + "• Type `play`, `pause`, or `next` to control music\n\n"
-      + "> 💡 **Want full AI generation offline?**\n"
+      + "> **Local AI tip:**\n"
       + "> Install **Ollama** (`ollama.com`) and run `ollama run llama3.2` — Day connects to `http://localhost:11434` completely offline without requiring any internet connection!",
   };
 }

@@ -65,46 +65,41 @@ export const NOTCH_H = 32;
 export const COMPACT_W = 288; // NOTCH_W + 104
 export const EXPANDED_W = 640;
 
-export const ROUNDED_CORNER = 18; // hidden / compact
-export const EXPANDED_CORNER = 28;
+export const ROUNDED_CORNER = 16; // Day 2 / Island hidden & compact
+export const EXPANDED_CORNER = 30; // Day 2 / Island expanded
 
 /** Invisible hover strip that wakes the island when hidden. */
 export const WAKE_STRIP_W = 240;
 export const WAKE_STRIP_H = 6;
 
+// Day 2 / Island dimensions (Figma 8:3277): 640×176 standard expanded cards,
+// 640×316 settings, 640×222 whatsNew. Companion sits in the header slot (30px).
 export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
-  overview: { height: 160, botX: 68, botY: null, botDiameter: 58, agentMode: "pills" },
-  empty: { height: 160, botX: 70, botY: null, botDiameter: 62, agentMode: "none" },
-  approval: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "column" },
-  question: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "column" },
-  error: { height: 160, botX: 62, botY: null, botDiameter: 58, agentMode: "column" },
-  finished: { height: 160, botX: 62, botY: null, botDiameter: 58, agentMode: "column" },
-  confused: { height: 160, botX: 76, botY: null, botDiameter: 66, agentMode: "column" },
-  upload: { height: 176, botX: 140, botY: 104, botDiameter: 62, agentMode: "column" },
-  // botY 103 = bar top (42 + 58) + 3, so the dot really rides the bar. The Swift
-  // layout says 118 while its own comment says 103; the comment matches the spec.
-  uploading: { height: 176, botX: 46, botY: 103, botDiameter: 20, agentMode: "none" },
-  choose: { height: 176, botX: 60, botY: 101, botDiameter: 52, agentMode: "column" },
-  mail: { height: 240, botX: 56, botY: null, botDiameter: 46, agentMode: "column" },
-  prompt: { height: 160, botX: 52, botY: null, botDiameter: 44, agentMode: "column" },
-  searching: { height: 160, botX: 52, botY: null, botDiameter: 44, agentMode: "column" },
-  result: { height: 160, botX: 52, botY: null, botDiameter: 44, agentMode: "column" },
-  note: { height: 160, botX: 60, botY: null, botDiameter: 50, agentMode: "column" },
-  settings: { height: 360, botX: 48, botY: null, botDiameter: 44, agentMode: "none" },
-  greeting: { height: 150, botX: 320, botY: 90, botDiameter: 0, agentMode: "none" },
-  // Mac: 160. The extra 24 hold the two lines with top agent, project, busiest
-  // day, longest session, permissions and questions, which the Mac card leaves
-  // to the shared image.
-  recap: { height: 184, botX: 62, botY: null, botDiameter: 58, agentMode: "column" },
-  wardrobe: { height: 160, botX: 68, botY: null, botDiameter: 58, agentMode: "none" },
-  // New version: Day on the left, the version and Update now (Mac: .update).
-  update: { height: 160, botX: 62, botY: null, botDiameter: 58, agentMode: "none" },
-  audio: { height: 160, botX: 62, botY: null, botDiameter: 56, agentMode: "none" },
-  // After an update: what the new version brings, then "Your Day so far".
-  // Taller than a card, for two rows of items with their line.
-  whatsNew: { height: 222, botX: 62, botY: null, botDiameter: 58, agentMode: "none" },
-  // A new Claude Code session: Day on the left, the project and the prompt (Mac: .launch).
-  launch: { height: 160, botX: 58, botY: null, botDiameter: 52, agentMode: "none" },
+  // Home (overview): Day sits cleanly inside the card on the left; on all other
+  // views he moves cleanly up into the top-left header slot.
+  overview: { height: 176, botX: 60, botY: 112, botDiameter: 44, agentMode: "pills" },
+  empty: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  approval: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  question: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  error: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  finished: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  confused: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  upload: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  uploading: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  choose: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  mail: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  prompt: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  searching: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  result: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  note: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  settings: { height: 276, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  greeting: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  recap: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "column" },
+  wardrobe: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  update: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  audio: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  whatsNew: { height: 222, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
+  launch: { height: 176, botX: 36, botY: 26, botDiameter: 24, agentMode: "none" },
 };
 
 // The upload views above are only the fallback geometry. Once a file is actually
@@ -114,9 +109,11 @@ export const VIEW_LAYOUTS: Record<IslandViewName, ViewLayout> = {
 /** The question view with options to pick from: room for two rows of them. */
 export const QUESTION_PICKER_H = 200;
 
-/** Chat view grows with the conversation — IslandContainer.chatPromptHeight. */
+/** Chat view grows with the conversation — and expands cleanly for Mail Draft/Review or AI models picker. */
 export function chatPromptHeight(messageCount: number): number {
-  return Math.min(300, 240 + messageCount * 40);
+  const expanded = typeof document !== "undefined" && document.body?.dataset?.chatExpanded === "1";
+  if (expanded) return Math.max(296, Math.min(340, 240 + messageCount * 30));
+  return Math.min(300, 176 + messageCount * 42);
 }
 
 export function islandSize(
@@ -132,11 +129,14 @@ export function islandSize(
     case "compact":
       return { w: COMPACT_W, h: NOTCH_H };
     case "expanded": {
-      if (view === "settings") {
-        return { w: 580, h: VIEW_LAYOUTS.settings.height };
+      let w = EXPANDED_W;
+      let h = view === "prompt" ? chatPromptHeight(chatCount) : VIEW_LAYOUTS[view].height;
+      if (view === "overview" && typeof document !== "undefined" && document.body?.dataset?.hasCustomPills === "1") {
+        const count = Number(document.body.dataset.customPillCount || "0");
+        h = 222;
+        if (count >= 3) w = 680;
       }
-      const h = view === "prompt" ? chatPromptHeight(chatCount) : VIEW_LAYOUTS[view].height;
-      return { w: EXPANDED_W, h };
+      return { w, h };
     }
   }
 }
@@ -148,36 +148,21 @@ export interface BotPlacement {
   opacity: number;
 }
 
-/** IslandRootView.botPosition — cy is measured from the island's top edge. */
+/** Day 2 / Island botPosition — cy is measured from the island's top edge. */
 export function botPosition(
   mode: IslandMode,
   view: IslandViewName,
-  islandH: number,
-  uploadProgress = 0,
+  _islandH: number,
+  _uploadProgress = 0,
 ): BotPlacement {
   switch (mode) {
     case "hidden":
-      return { cx: 46, cy: 16, diameter: 6, opacity: 0 };
+      return { cx: 18, cy: 16, diameter: 24, opacity: 0 };
     case "compact":
-      return { cx: 40, cy: 16, diameter: 20, opacity: 1 };
+      return { cx: 18, cy: 16, diameter: 24, opacity: 1 };
     case "expanded": {
       const layout = VIEW_LAYOUTS[view];
-      if (view === "uploading") {
-        return {
-          cx: 36 + uploadProgress * 526,
-          cy: layout.botY ?? 103,
-          diameter: layout.botDiameter,
-          opacity: 1,
-        };
-      }
-      if (layout.botY != null) {
-        return { cx: layout.botX, cy: layout.botY, diameter: layout.botDiameter, opacity: 1 };
-      }
-      // Centre of the fixed 84 pt card (8 pt top inset + 34 pt header → content at y = 42)
-      const headerBottom = 42;
-      const cardH = 84;
-      const cy = headerBottom + (islandH - headerBottom - cardH) / 2 + cardH / 2;
-      return { cx: layout.botX, cy, diameter: layout.botDiameter, opacity: 1 };
+      return { cx: layout.botX, cy: layout.botY ?? 30, diameter: layout.botDiameter, opacity: 1 };
     }
   }
 }

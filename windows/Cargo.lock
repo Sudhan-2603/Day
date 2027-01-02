@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "Day"
-version = "0.5.9"
+version = "1.2.7"
 dependencies = [
  "arboard",
  "cpal",
@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "Day-hook"
-version = "0.5.9"
+version = "1.2.7"
 dependencies = [
  "libc",
  "serde_json",

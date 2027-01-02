@@ -62,7 +62,7 @@ function draw(el: HTMLElement, id: string, summary: string) {
   clear(el);
   const run = runs.get(id);
   el.append(h("div", { class: "plan-title" },
-    h("i", { class: "plan-icon", text: "✉" }),
+    h("i", { class: "plan-icon", text: "M" }),
     h("b", { text: run?.summary || summary || t("Mail plan") }),
   ));
   if (!run) return;
